@@ -98,6 +98,57 @@ class Prefs(context: Context) {
         get() = sp.getFloat("goal_kg", 0f)
         set(v) = sp.edit().putFloat("goal_kg", v).apply()
 
+    /** Optional target date to reach goal weight. */
+    var goalDate: LocalDate?
+        get() = if (sp.contains("goal_date")) LocalDate.ofEpochDay(sp.getLong("goal_date", 0)) else null
+        set(v) = sp.edit().apply { if (v == null) remove("goal_date") else putLong("goal_date", v.toEpochDay()) }.apply()
+
+    /** Display units: "us" (mph, lb, ft/in) or "metric" (km/h, kg, cm). Stored internally as metric. */
+    var units: String
+        get() = sp.getString("units", "us") ?: "us"
+        set(v) = sp.edit().putString("units", v).apply()
+
+    /** Daily water goal in ml; 0 = automatic (Daily.waterGoalMl). */
+    var waterGoalMl: Int
+        get() = sp.getInt("water_goal_ml", 0)
+        set(v) = sp.edit().putInt("water_goal_ml", v).apply()
+
+    /** Daily total sugar soft target in g (EU reference intake 90 g). */
+    var sugarGoalG: Int
+        get() = sp.getInt("sugar_goal_g", 90)
+        set(v) = sp.edit().putInt("sugar_goal_g", v).apply()
+
+    /** Whether the first-run language chooser has been shown. */
+    var languageChosen: Boolean
+        get() = sp.getBoolean("language_chosen", false)
+        set(v) = sp.edit().putBoolean("language_chosen", v).apply()
+
+    /** Water reminder settings. */
+    var waterRemindOn: Boolean
+        get() = sp.getBoolean("water_remind_on", false)
+        set(v) = sp.edit().putBoolean("water_remind_on", v).apply()
+
+    var waterRemindEveryMin: Int
+        get() = sp.getInt("water_remind_every_min", 120)
+        set(v) = sp.edit().putInt("water_remind_every_min", v).apply()
+
+    var waterRemindStartMin: Int
+        get() = sp.getInt("water_remind_start_min", 8 * 60)
+        set(v) = sp.edit().putInt("water_remind_start_min", v).apply()
+
+    var waterRemindEndMin: Int
+        get() = sp.getInt("water_remind_end_min", 22 * 60)
+        set(v) = sp.edit().putInt("water_remind_end_min", v).apply()
+
+    /** Meal suggestion preferences. */
+    var diet: String
+        get() = sp.getString("diet", "") ?: ""
+        set(v) = sp.edit().putString("diet", v).apply()
+
+    var allergies: String
+        get() = sp.getString("allergies", "") ?: ""
+        set(v) = sp.edit().putString("allergies", v).apply()
+
     /** User-defined kcal target instead of the calculated one; 0 - calculate from the profile. */
     var customKcal: Int
         get() = sp.getInt("custom_kcal", 0)

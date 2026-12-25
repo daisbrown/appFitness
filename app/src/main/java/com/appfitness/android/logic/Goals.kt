@@ -102,17 +102,22 @@ object Goals {
     fun target(b: Body, activity: Activity, pace: Pace, goalKg: Double?): Target = target(b, activity.factor, pace, goalKg)
 
     /** activityFactor - from the manual level or measured by Health Connect (Burn.calibrate). */
-    fun target(b: Body, activityFactor: Double, pace: Pace, goalKg: Double?): Target {
+    fun target(b: Body, activityFactor: Double, pace: Pace, goalKg: Double?): Target =
+        targetForRate(b, activityFactor, pace.kgPerWeek, goalKg)
+
+    /** Same as [target] with an explicit weekly rate in kg/week (e.g. derived from a target goal date). */
+    fun targetForRate(b: Body, activityFactor: Double, rateKgPerWeek: Double, goalKg: Double?): Target {
         val bmr = bmr(b)
         val tdee = bmr * activityFactor
         val protein = proteinG(b.heightCm, b.weightKg)
         fun maintain(limit: Limit) = Target(round10(tdee), bmr.roundToInt(), tdee.roundToInt(), 0.0, limit, protein, null)
 
+        if (b.age < 18) return maintain(Limit.UNDERWEIGHT)
         if (bmi(b.heightCm, b.weightKg) < BMI_UNDER) return maintain(Limit.UNDERWEIGHT)
         if (goalKg != null && b.weightKg <= goalKg) return maintain(Limit.GOAL_REACHED)
 
         var limit = Limit.NONE
-        var rate = pace.kgPerWeek
+        var rate = rateKgPerWeek
         val maxRate = b.weightKg * MAX_WEEKLY_SHARE
         if (rate > maxRate) {
             rate = maxRate

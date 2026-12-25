@@ -541,7 +541,14 @@ class MainActivity : ComponentActivity() {
     fun target(lastWeightKg: Double?): Target? {
         val body = body(lastWeightKg) ?: return null
         val factor = trendFactor(lastWeightKg) ?: formulaFactor(lastWeightKg)
-        val t = Goals.target(body, factor, prefs.pace, prefs.goalKg.takeIf { it > 0 }?.toDouble())
+        val goal = prefs.goalKg.takeIf { it > 0 }?.toDouble()
+        val gd = prefs.goalDate
+        val rate = if (goal != null && gd != null) {
+            com.appfitness.android.logic.Daily.rateFor(body.weightKg, goal, LocalDate.now(), gd) ?: com.appfitness.android.logic.Pace.NORMAL.kgPerWeek
+        } else {
+            prefs.pace.kgPerWeek
+        }
+        val t = Goals.targetForRate(body, factor, rate, goal)
         return if (prefs.customKcal > 0) t.copy(kcal = prefs.customKcal) else t
     }
 
