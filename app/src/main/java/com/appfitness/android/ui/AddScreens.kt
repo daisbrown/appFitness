@@ -344,6 +344,8 @@ private fun PhotoHint(a: MainActivity, o: Overlay.PhotoHint) {
 @Composable
 private fun Busy(a: MainActivity, o: Overlay.Busy) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        FoodSniffingCat(enabled = a.catEasterEgg, searching = true)
+        Spacer(Modifier.height(12.dp))
         CircularProgressIndicator()
         Spacer(Modifier.height(16.dp))
         Text(if (o.arg != null) stringResource(o.text, o.arg) else stringResource(o.text))

@@ -111,6 +111,7 @@ fun FoodScreen(a: MainActivity) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.my_dishes), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    FoodSniffingCat(enabled = a.catEasterEgg, searching = query.isNotBlank())
                     TextButton(onClick = { a.openLibrary() }) { Text(stringResource(R.string.dishes_all)) }
                 }
                 OutlinedTextField(

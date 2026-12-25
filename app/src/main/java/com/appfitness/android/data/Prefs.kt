@@ -176,6 +176,11 @@ class Prefs(context: Context) {
         get() = sp.getString("theme_style", "pastel_glow") ?: "pastel_glow"
         set(v) = sp.edit().putString("theme_style", v).apply()
 
+    /** Tiny interactive pixel cat easter egg (on by default). */
+    var catEasterEgg: Boolean
+        get() = sp.getBoolean("cat_easter_egg", true)
+        set(v) = sp.edit().putBoolean("cat_easter_egg", v).apply()
+
     /** Result of the last Gemini key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
     var geminiKeyStatus: String
         get() = sp.getString("gemini_key_status", KEY_UNKNOWN) ?: KEY_UNKNOWN

@@ -1168,6 +1168,17 @@ private fun ThemeSettings(a: MainActivity) {
         ) {
             Text(if (sv) "Byt till nästa stil" else "Cycle next style")
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (sv) "Katt-påskägg" else "Cat easter egg", Modifier.weight(1f))
+            Switch(
+                checked = a.catEasterEgg,
+                onCheckedChange = {
+                    a.catEasterEgg = it
+                    a.prefs.catEasterEgg = it
+                },
+            )
+        }
     }
 }
 

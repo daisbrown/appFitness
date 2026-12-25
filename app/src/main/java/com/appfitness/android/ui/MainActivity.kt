@@ -226,6 +226,7 @@ class MainActivity : ComponentActivity() {
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var themeMode by mutableStateOf(Prefs.THEME_DARK)
     var themeStyle by mutableStateOf(AppThemeStyle.PASTEL_GLOW)
+    var catEasterEgg by mutableStateOf(true)
     var languageChosen by mutableStateOf(false)
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
@@ -397,6 +398,7 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(this)
         themeMode = prefs.theme
         themeStyle = AppThemeStyle.byKey(prefs.themeStyle)
+        catEasterEgg = prefs.catEasterEgg
         languageChosen = prefs.languageChosen
         // A language change recreates the activity: keep the same day and settings page.
         savedInstanceState?.let { st ->
@@ -503,22 +505,29 @@ class MainActivity : ComponentActivity() {
             }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val o = overlay
-            if (o != null) {
-                BackHandler { closeOverlay() }
-                Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
-            } else {
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
-                    Column(Modifier.fillMaxSize().padding(16.dp)) {
-                        when (MainTab.entries[page]) {
-                            MainTab.TODAY -> TodayScreen(this@MainActivity)
-                            MainTab.FOOD -> FoodScreen(this@MainActivity)
-                            MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
-                            MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
-                            MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val o = overlay
+                if (o != null) {
+                    BackHandler { closeOverlay() }
+                    Column(Modifier.fillMaxSize().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
+                } else {
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                        Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            when (MainTab.entries[page]) {
+                                MainTab.TODAY -> TodayScreen(this@MainActivity)
+                                MainTab.FOOD -> FoodScreen(this@MainActivity)
+                                MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
+                                MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
+                                MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+                            }
                         }
                     }
                 }
+                BottomCatEasterEgg(
+                    triggerKey = pager.currentPage,
+                    enabled = catEasterEgg && overlay == null,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
             }
             val tabs = listOf(
                 Triple(MainTab.TODAY, R.string.tab_today, Icons.Filled.Home),
