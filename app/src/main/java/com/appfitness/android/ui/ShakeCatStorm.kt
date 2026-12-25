@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,7 @@ fun ShakeDetectorEffect(enabled: Boolean, onShake: () -> Unit) {
                 val gz = e.values[2] / SensorManager.GRAVITY_EARTH
                 val gForce = sqrt((gx * gx + gy * gy + gz * gz).toDouble())
                 val now = System.currentTimeMillis()
-                if (gForce > 2.55 && now - lastShakeMs > 2500L) {
+                if (gForce > 2.05 && now - lastShakeMs > 2200L) {
                     lastShakeMs = now
                     onShake()
                 }
@@ -109,17 +110,22 @@ fun ShakeDetectorEffect(enabled: Boolean, onShake: () -> Unit) {
     }
 }
 
-private data class StormCat(
+private class StormCat(
     val id: Int,
-    var x: Float,
-    var y: Float,
+    startX: Float,
+    startY: Float,
     var vx: Float,
     var vy: Float,
     var landed: Boolean = false,
     var lifeSec: Float = 0f,
-    var maxLifeSec: Float = 5.5f,
+    val maxLifeSec: Float = 5.5f,
     var bolted: Boolean = false,
-)
+) {
+    var x by mutableFloatStateOf(startX)
+    var y by mutableFloatStateOf(startY)
+    var step by mutableStateOf(false)
+    var facingRight by mutableStateOf(vx >= 0f)
+}
 
 /**
  * Full-screen overlay where pixel cats rain down from the top, bounce, and sprint around
@@ -133,32 +139,29 @@ fun CatStormOverlay(
 ) {
     if (burstId <= 0) return
     val cats = remember { mutableStateListOf<StormCat>() }
-    var tick by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
-        val catPx = with(density) { 44.dp.toPx() }
+        val catPx = with(density) { 48.dp.toPx() }
 
         LaunchedEffect(burstId) {
             val baseId = burstId * 100
-            val count = 6
-            repeat(count) { idx ->
+            repeat(6) { idx ->
                 val startX = Random.nextFloat() * (widthPx - catPx).coerceAtLeast(1f)
                 val dir = if (Random.nextBoolean()) 1f else -1f
                 cats.add(
                     StormCat(
                         id = baseId + idx,
-                        x = startX,
-                        y = -catPx - Random.nextFloat() * 240f,
-                        vx = dir * (160f + Random.nextFloat() * 220f),
-                        vy = 80f + Random.nextFloat() * 140f,
-                        maxLifeSec = 4.5f + Random.nextFloat() * 2.5f,
+                        startX = startX,
+                        startY = -catPx - Random.nextFloat() * 240f,
+                        vx = dir * (180f + Random.nextFloat() * 240f),
+                        vy = 100f + Random.nextFloat() * 140f,
+                        maxLifeSec = 5.0f + Random.nextFloat() * 2.5f,
                     )
                 )
             }
-            // Staggered meows as the cats fall in!
             onMeow()
             delay(180)
             onMeow()
@@ -166,13 +169,17 @@ fun CatStormOverlay(
             onMeow()
         }
 
-        LaunchedEffect(burstId, cats.size) {
-            if (cats.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(burstId) {
+            delay(16)
             var lastNanos = 0L
             val gravity = 1600f
-            val floorY = (heightPx - catPx - 12f).coerceAtLeast(0f)
-            while (cats.isNotEmpty()) {
+            val floorY = (heightPx - catPx - 24f).coerceAtLeast(0f)
+            while (true) {
                 withFrameNanos { now ->
+                    if (cats.isEmpty()) {
+                        lastNanos = now
+                        return@withFrameNanos
+                    }
                     val dt = if (lastNanos == 0L) 0.016f else ((now - lastNanos).coerceAtMost(50_000_000L) / 1_000_000_000f)
                     lastNanos = now
                     val iter = cats.listIterator()
@@ -182,12 +189,14 @@ fun CatStormOverlay(
                         c.vy += gravity * dt
                         c.x += c.vx * dt
                         c.y += c.vy * dt
+                        c.facingRight = c.vx >= 0f
+                        c.step = ((c.lifeSec * 10f).toInt() % 2 == 0)
 
                         if (c.y >= floorY) {
                             c.y = floorY
                             if (!c.landed) {
                                 c.landed = true
-                                c.vy = -abs(c.vy) * 0.42f
+                                c.vy = -abs(c.vy) * 0.45f
                             } else if (abs(c.vy) > 90f) {
                                 c.vy = -abs(c.vy) * 0.35f
                             } else {
@@ -195,7 +204,6 @@ fun CatStormOverlay(
                             }
                         }
 
-                        // Bounce off left/right walls until life expires or bolted, then run off-screen!
                         if (!c.bolted && c.lifeSec < c.maxLifeSec) {
                             if (c.x < 0f) {
                                 c.x = 0f
@@ -208,34 +216,28 @@ fun CatStormOverlay(
                             iter.remove()
                         }
                     }
-                    tick++
                 }
             }
         }
 
-        // Read tick so Compose redraws cat positions each frame
-        if (tick >= 0) {
-            cats.forEach { c ->
-                val facingRight = c.vx >= 0f
-                val step = ((c.lifeSec * 10f).toInt() % 2 == 0)
-                Box(
-                    Modifier
-                        .offset { IntOffset(c.x.roundToInt(), c.y.roundToInt()) }
-                        .size(44.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            if (!c.bolted) {
-                                c.bolted = true
-                                c.vx = (if (facingRight) 1f else -1f) * 900f
-                                c.vy = -320f
-                                onMeow()
-                            }
-                        },
-                ) {
-                    StormPixelCat(facingRight = facingRight, step = step, modifier = Modifier.fillMaxSize())
-                }
+        cats.forEach { c ->
+            Box(
+                Modifier
+                    .offset { IntOffset(c.x.roundToInt(), c.y.roundToInt()) }
+                    .size(48.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (!c.bolted) {
+                            c.bolted = true
+                            c.vx = (if (c.facingRight) 1f else -1f) * 900f
+                            c.vy = -320f
+                            onMeow()
+                        }
+                    },
+            ) {
+                StormPixelCat(facingRight = c.facingRight, step = c.step, modifier = Modifier.fillMaxSize())
             }
         }
     }

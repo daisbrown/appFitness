@@ -1244,6 +1244,14 @@ private fun ThemeSettings(a: MainActivity) {
                 },
             )
         }
+        if (a.shakeCats) {
+            OutlinedButton(
+                onClick = { a.catStormBurst++ },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (sv) "Testa kattstorm 🐱" else "Test cat storm 🐱")
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(if (sv) "Bangchots 3-timmars citat" else "Bangchot's 3-hour quotes", style = MaterialTheme.typography.bodyMedium)
