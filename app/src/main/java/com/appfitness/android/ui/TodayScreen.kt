@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -358,6 +359,9 @@ internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(meal.label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.kcal_n, sum.kcal.kcalText()), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                IconButton(onClick = { a.overlay = Overlay.AddMenu }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_food), modifier = Modifier.size(18.dp))
+                }
             }
             list.forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -376,6 +380,13 @@ internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
                         )
                     }
                     Text(e.kcal.kcalText(), style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }

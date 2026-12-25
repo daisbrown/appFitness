@@ -35,6 +35,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -1576,6 +1577,10 @@ private fun SupportSettings(a: MainActivity) {
     var category by rememberSaveable { mutableIntStateOf(0) }
     var feedback by rememberSaveable { mutableStateOf("") }
     var includeInfo by rememberSaveable { mutableStateOf(true) }
+    var attachments by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    val pickFeedbackPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris ->
+        if (uris.isNotEmpty()) attachments = uris
+    }
     val categoriesEn = listOf("Idea", "Bug", "Question")
     val categoriesSv = listOf("Idé", "Bugg", "Fråga")
 
@@ -1603,6 +1608,24 @@ private fun SupportSettings(a: MainActivity) {
             maxLines = 6,
             label = { Text(if (sv) "Ditt meddelande" else "Your message") },
         )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    pickFeedbackPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+            ) {
+                Text(
+                    if (attachments.isEmpty()) (if (sv) "Bifoga bilder" else "Attach photos")
+                    else (if (sv) "Bilder: ${attachments.size}" else "Photos: ${attachments.size}"),
+                    maxLines = 1,
+                )
+            }
+            if (attachments.isNotEmpty()) {
+                TextButton(onClick = { attachments = emptyList() }) {
+                    Text(if (sv) "Rensa" else "Clear", maxLines = 1)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (sv) "Ta med app- & telefoninfo" else "Include app & phone info",
@@ -1612,7 +1635,7 @@ private fun SupportSettings(a: MainActivity) {
             Switch(checked = includeInfo, onCheckedChange = { includeInfo = it })
         }
         Button(
-            enabled = feedback.isNotBlank(),
+            enabled = feedback.isNotBlank() || attachments.isNotEmpty(),
             onClick = {
                 val cat = categoriesEn[category]
                 val subject = "[appFitness v${BuildConfig.VERSION_NAME}] $cat"
@@ -1622,23 +1645,45 @@ private fun SupportSettings(a: MainActivity) {
                         "Theme: ${a.themeStyle.key} (${a.themeMode}), Lang: ${Locale.getDefault().language}"
                 } else ""
                 val body = feedback.trim() + meta
-                val uri = android.net.Uri.parse(
-                    "mailto:${AppUpdater.FEEDBACK_EMAIL}" +
-                        "?subject=${android.net.Uri.encode(subject)}" +
-                        "&body=${android.net.Uri.encode(body)}",
-                )
-                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, uri)
-                runCatching { ctx.startActivity(intent) }
-                    .onFailure {
-                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("appFitness Feedback", "$subject\n\n$body"))
-                        android.widget.Toast.makeText(
-                            ctx,
-                            if (sv) "Kopierat! Klistra in i ett mejl till ${AppUpdater.FEEDBACK_EMAIL}"
-                            else "Copied! Paste into an email to ${AppUpdater.FEEDBACK_EMAIL}",
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
+                val intent = if (attachments.isEmpty()) {
+                    val uri = android.net.Uri.parse(
+                        "mailto:${AppUpdater.FEEDBACK_EMAIL}" +
+                            "?subject=${android.net.Uri.encode(subject)}" +
+                            "&body=${android.net.Uri.encode(body)}",
+                    )
+                    android.content.Intent(android.content.Intent.ACTION_SENDTO, uri)
+                } else {
+                    android.content.Intent(
+                        if (attachments.size == 1) android.content.Intent.ACTION_SEND
+                        else android.content.Intent.ACTION_SEND_MULTIPLE
+                    ).apply {
+                        type = "image/*"
+                        putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(AppUpdater.FEEDBACK_EMAIL))
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+                        putExtra(android.content.Intent.EXTRA_TEXT, body)
+                        if (attachments.size == 1) {
+                            putExtra(android.content.Intent.EXTRA_STREAM, attachments.first())
+                        } else {
+                            putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(attachments))
+                        }
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
+                }
+                runCatching {
+                    ctx.startActivity(
+                        if (attachments.isEmpty()) intent
+                        else android.content.Intent.createChooser(intent, if (sv) "Skicka feedback" else "Send feedback")
+                    )
+                }.onFailure {
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("appFitness Feedback", "$subject\n\n$body"))
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (sv) "Kopierat! Klistra in i ett mejl till ${AppUpdater.FEEDBACK_EMAIL}"
+                        else "Copied! Paste into an email to ${AppUpdater.FEEDBACK_EMAIL}",
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                }
             },
             modifier = Modifier.fillMaxWidth().glow(Cyan),
         ) {

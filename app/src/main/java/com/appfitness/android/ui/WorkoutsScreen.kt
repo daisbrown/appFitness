@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -124,11 +125,11 @@ private val BODY_FILTERS = listOf(
 private fun MachineItem.matchesFilter(filter: String): Boolean = when (filter) {
     "all" -> true
     "cardio" -> category == "cardio"
-    "legs" -> bodyPart in setOf("legs", "glutes", "calves", "quads", "hamstrings")
+    "legs" -> bodyPart in setOf("upper_legs", "lower_legs", "legs", "glutes", "calves", "quads", "hamstrings")
     "back" -> bodyPart == "back"
     "chest" -> bodyPart == "chest"
     "shoulders" -> bodyPart == "shoulders"
-    "arms" -> bodyPart in setOf("arms", "biceps", "triceps", "forearms")
+    "arms" -> bodyPart in setOf("upper_arms", "lower_arms", "arms", "biceps", "triceps", "forearms")
     "core" -> bodyPart in setOf("core", "abs")
     else -> true
 }
@@ -153,6 +154,7 @@ fun WorkoutsScreen(a: MainActivity) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<MachineItem?>(null) }
+    var editingLog by remember { mutableStateOf<WorkoutLog?>(null) }
 
     val filtered = remember(catalog, query, filter, machineMap, sv) {
         val q = query.trim().lowercase()
@@ -201,13 +203,43 @@ fun WorkoutsScreen(a: MainActivity) {
                             style = MaterialTheme.typography.titleSmall,
                         )
                         todayLogs.forEach { w ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val openEdit = {
+                                val matched = catalog.firstOrNull { it.id == w.exerciseId } ?: MachineItem(
+                                    id = w.exerciseId,
+                                    nameEn = w.name,
+                                    nameSv = w.name,
+                                    category = w.category,
+                                    bodyPart = "",
+                                    equipment = null,
+                                    met = 5.0,
+                                    images = emptyList(),
+                                    instructionsEn = emptyList(),
+                                    tipsEn = emptyList(),
+                                )
+                                editingLog = w
+                                selected = matched
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openEdit() }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(w.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${w.durationMin} min · ${w.kcal} kcal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val detail = buildList {
+                                        add("${w.durationMin} min")
+                                        if (w.sets != null && w.reps != null) add("${w.sets}×${w.reps}")
+                                        add("${w.kcal} kcal")
+                                    }.joinToString(" · ")
+                                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = openEdit) {
+                                    Icon(Icons.Filled.Edit, contentDescription = if (sv) "Ändra" else "Edit", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { scope.launch { tracker.deleteWorkout(w) } }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = if (sv) "Ta bort" else "Delete")
+                                    Icon(Icons.Filled.Delete, contentDescription = if (sv) "Ta bort" else "Delete", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -254,8 +286,10 @@ fun WorkoutsScreen(a: MainActivity) {
 
     selected?.let { m ->
         val um = machineMap[m.id]
+        val existing = editingLog
         MachineDetailDialog(
             machine = m,
+            existing = existing,
             sv = sv,
             useUs = useUs,
             bookmarked = um?.bookmarked == true,
@@ -268,12 +302,20 @@ fun WorkoutsScreen(a: MainActivity) {
             },
             onLog = { log ->
                 scope.launch {
-                    tracker.addWorkout(log.copy(day = a.day, ts = System.currentTimeMillis()))
+                    if (existing != null) {
+                        tracker.updateWorkout(log.copy(id = existing.id, day = existing.day, ts = existing.ts))
+                    } else {
+                        tracker.addWorkout(log.copy(day = a.day, ts = System.currentTimeMillis()))
+                    }
                     tracker.putMachine(UserMachine(m.id, um?.bookmarked == true, um?.note, System.currentTimeMillis()))
+                    editingLog = null
                     selected = null
                 }
             },
-            onDismiss = { selected = null },
+            onDismiss = {
+                editingLog = null
+                selected = null
+            },
         )
     }
 }
@@ -281,6 +323,7 @@ fun WorkoutsScreen(a: MainActivity) {
 @Composable
 private fun MachineDetailDialog(
     machine: MachineItem,
+    existing: WorkoutLog? = null,
     sv: Boolean,
     useUs: Boolean,
     bookmarked: Boolean,
@@ -290,18 +333,44 @@ private fun MachineDetailDialog(
     onLog: (WorkoutLog) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var minutesStr by remember { mutableStateOf("30") }
-    var intensity by remember { mutableStateOf(if (machine.category == "cardio") Intensity.MODERATE else Intensity.LOW) }
-    var gait by remember { mutableStateOf(if (machine.id == "treadmill-running") Gait.RUN else Gait.WALK) }
-    var speedStr by remember { mutableStateOf("") }
-    var inclineStr by remember { mutableStateOf("") }
-    var setsStr by remember { mutableStateOf("") }
-    var repsStr by remember { mutableStateOf("") }
-    var loadStr by remember { mutableStateOf("") }
-    var noteStr by remember { mutableStateOf(note) }
-    var customKcalStr by remember { mutableStateOf("") }
+    val isCardio = machine.category == "cardio" || machine.isTreadmill
+    val defaultMin = if (isCardio) 30 else 10
+    var minutesStr by remember(existing?.id, machine.id) { mutableStateOf((existing?.durationMin ?: defaultMin).toString()) }
+    var intensity by remember(existing?.id, machine.id) {
+        mutableStateOf(
+            existing?.intensity?.let { raw -> Intensity.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } }
+                ?: if (isCardio) Intensity.MODERATE else Intensity.LOW
+        )
+    }
+    var gait by remember(existing?.id, machine.id) {
+        mutableStateOf(
+            existing?.mode?.let { raw -> Gait.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } }
+                ?: if (machine.id == "treadmill-running") Gait.RUN else Gait.WALK
+        )
+    }
+    var speedStr by remember(existing?.id, machine.id) {
+        mutableStateOf(existing?.speedKmh?.let { kmh ->
+            val v = if (useUs) kmh / 1.60934 else kmh
+            String.format(Locale.US, "%.1f", v)
+        }.orEmpty())
+    }
+    var inclineStr by remember(existing?.id, machine.id) {
+        mutableStateOf(existing?.inclinePct?.let { String.format(Locale.US, "%.1f", it) }.orEmpty())
+    }
+    var setsStr by remember(existing?.id, machine.id) { mutableStateOf(existing?.sets?.toString().orEmpty()) }
+    var repsStr by remember(existing?.id, machine.id) { mutableStateOf(existing?.reps?.toString().orEmpty()) }
+    var loadStr by remember(existing?.id, machine.id) {
+        mutableStateOf(existing?.loadKg?.let { kg ->
+            val v = if (useUs) kg * 2.20462 else kg
+            String.format(Locale.US, "%.1f", v)
+        }.orEmpty())
+    }
+    var noteStr by remember(machine.id) { mutableStateOf(note) }
+    var customKcalStr by remember(existing?.id, machine.id) {
+        mutableStateOf(if (existing?.kcalEdited == true) existing.kcal.toString() else "")
+    }
 
-    val minutes = minutesStr.toIntOrNull()?.coerceIn(1, 600) ?: 30
+    val minutes = minutesStr.toIntOrNull()?.coerceIn(1, 600) ?: defaultMin
     val speedKmh = speedStr.replace(',', '.').toDoubleOrNull()?.let { if (useUs) Workout.mphToKmh(it) else it }
     val inclinePct = inclineStr.replace(',', '.').toDoubleOrNull()
     val estKcal = if (machine.isTreadmill) {
@@ -344,6 +413,16 @@ private fun MachineDetailDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val presets = if (isCardio) listOf(15, 20, 30, 45, 60) else listOf(5, 10, 15, 20)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { m ->
+                        FilterChip(
+                            selected = minutesStr == m.toString(),
+                            onClick = { minutesStr = m.toString() },
+                            label = { Text("${m}m", maxLines = 1) },
+                        )
+                    }
+                }
                 if (machine.isTreadmill) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = gait == Gait.WALK, onClick = { gait = Gait.WALK }, label = { Text(if (sv) "Gång" else "Walk") })
@@ -435,7 +514,7 @@ private fun MachineDetailDialog(
                     )
                 )
             }) {
-                Text(if (sv) "Logga" else "Log")
+                Text(if (existing != null) (if (sv) "Spara" else "Save") else (if (sv) "Logga" else "Log"))
             }
         },
         dismissButton = {
