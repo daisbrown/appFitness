@@ -101,7 +101,7 @@ object Goals {
 
     fun target(b: Body, activity: Activity, pace: Pace, goalKg: Double?): Target = target(b, activity.factor, pace, goalKg)
 
-    /** activityFactor - from the manual level or measured by Pulsar (Burn.calibrate). */
+    /** activityFactor - from the manual level or measured by Health Connect (Burn.calibrate). */
     fun target(b: Body, activityFactor: Double, pace: Pace, goalKg: Double?): Target {
         val bmr = bmr(b)
         val tdee = bmr * activityFactor

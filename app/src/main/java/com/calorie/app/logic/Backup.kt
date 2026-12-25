@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
 
 /**
  * Profile and goal settings as stored in Prefs (keys of Sex, Activity, Pace). Only what the
- * user entered: the API key, the Claude spending counter and the app language stay out.
+ * user entered: the API key, the AI spending counter and the app language stay out.
  */
 data class ProfileData(
     val sex: String?,

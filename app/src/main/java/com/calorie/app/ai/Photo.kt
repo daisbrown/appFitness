@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
 /**
- * Photo before sending to Claude: EXIF rotation, downscaling and a fresh JPEG.
+ * Photo before sending to Gemini: EXIF rotation, downscaling and a fresh JPEG.
  * Downscaling saves cost and time (the model shrinks to ~1568 px anyway), the fresh JPEG is for
  * privacy: metadata, including the location, stays on the phone.
  */

@@ -119,7 +119,7 @@ private const val HC_READ_MS = 5 * 60_000L
 private const val HC_EXPORT_DELAY_MS = 2_000L
 
 /**
- * Draft row on the review screen; confidence is set only for Claude results. raw - weighed
+ * Draft row on the review screen; confidence is set only for AI results. raw - weighed
  * after cooking: the values as sold, which draft.per100 is recomputed from by the cooked weight
  * (null while it is not typed, then the draft keeps raw and cannot be saved).
  */
@@ -158,7 +158,7 @@ sealed interface Overlay {
         val jpeg: ByteArray? = null,
         /** Editing an existing entry: save over it instead of adding. */
         val editing: Entry? = null,
-        /** The answer came from the cache; askAgain - ask Claude again, bypassing the cache. */
+        /** The answer came from the cache; askAgain - ask AI again, bypassing the cache. */
         val fromCache: Boolean = false,
         val askAgain: (() -> Unit)? = null,
         /** Answer from the retry queue: its row goes away once saved; day and meal are the request's. */
@@ -175,7 +175,7 @@ sealed interface Overlay {
     class Failed(
         val failure: AiFailure?, val detail: String?, val back: Overlay? = null, val retry: (() -> Unit)? = null, val by: Recognizer? = null,
     ) : Overlay
-    /** A request in the retry queue: waiting for Claude or failed for good. */
+    /** A request in the retry queue: waiting for AI or failed for good. */
     data class Queued(val id: Long) : Overlay
     /** "My dishes": the whole library, prepared and eaten. */
     data object Library : Overlay
@@ -183,11 +183,9 @@ sealed interface Overlay {
     data class DishEdit(val id: String, val form: DishForm? = null) : Overlay
 }
 
-/** Claude Console pages, opened in an in-app browser tab. */
+/** Google AI Studio pages, opened in an in-app browser tab. */
 object Console {
-    const val KEYS = "https://platform.claude.com/settings/keys"
-    const val BILLING = "https://platform.claude.com/settings/billing"
-    const val USAGE = "https://platform.claude.com/usage"
+    const val KEYS = "https://aistudio.google.com/apikey"
 }
 
 class MainActivity : ComponentActivity() {
@@ -529,14 +527,14 @@ class MainActivity : ComponentActivity() {
         prefs.activityFromWeight && weightTrend(lastWeightKg)?.trend != null && trendFactor(lastWeightKg) == null
 
     /**
-     * Pulsar multiplier when it is below the manual level. Above it Pulsar is not trusted: heart
+     * Health Connect multiplier when it is below the manual level. Above it it is not trusted: heart
      * rate formulas tend to overstate walking, and a higher target eats the deficit. Walks above
      * the manual level then add to the deficit.
      */
-    fun pulsarFactor(lastWeightKg: Double?): Double? = calibration(lastWeightKg)?.factor?.takeIf { it < prefs.activity.factor }
+    fun hcFactor(lastWeightKg: Double?): Double? = calibration(lastWeightKg)?.factor?.takeIf { it < prefs.activity.factor }
 
-    /** Multiplier without the weight trend: Pulsar (only to lower it) or the manual level. */
-    fun formulaFactor(lastWeightKg: Double?): Double = pulsarFactor(lastWeightKg) ?: prefs.activity.factor
+    /** Multiplier without the weight trend: Health Connect (only to lower it) or the manual level. */
+    fun formulaFactor(lastWeightKg: Double?): Double = hcFactor(lastWeightKg) ?: prefs.activity.factor
 
     /** Target from the profile and the latest weight; null - the profile is incomplete. */
     fun target(lastWeightKg: Double?): Target? {

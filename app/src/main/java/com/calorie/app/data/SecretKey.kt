@@ -26,18 +26,16 @@ class AiKeys(private val keys: Map<Provider, String>) {
 }
 
 /**
- * API keys (Claude, Gemini) on the phone: encrypted with AES-GCM using an Android Keystore key,
+ * API key (Gemini) on the phone: encrypted with AES-GCM using an Android Keystore key,
  * stored in a separate "secret" file that is excluded from the cloud backup (xml/backup_rules).
  * The Keystore key cannot leave the phone, so a copy of the file is useless elsewhere.
- * The Claude field keeps its old name: keys saved before Gemini stay readable.
  */
 object ApiKeyStore {
-    private const val ALIAS = "claude_api_key"
+    private const val ALIAS = "gemini_api_key"
     private const val FILE = "secret"
     private const val IV_LEN = 12
 
     private fun field(p: Provider) = when (p) {
-        Provider.CLAUDE -> "api_key"
         Provider.GEMINI -> "gemini_key"
     }
 
@@ -56,7 +54,7 @@ object ApiKeyStore {
         return gen.generateKey()
     }
 
-    fun save(ctx: Context, key: String, p: Provider = Provider.CLAUDE) {
+    fun save(ctx: Context, key: String, p: Provider = Provider.GEMINI) {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, keystoreKey())
         val blob = c.iv + c.doFinal(key.toByteArray(Charsets.UTF_8))
@@ -64,7 +62,7 @@ object ApiKeyStore {
     }
 
     /** null - no key or it cannot be decrypted (for example, the file came from another phone). */
-    fun load(ctx: Context, p: Provider = Provider.CLAUDE): String? {
+    fun load(ctx: Context, p: Provider = Provider.GEMINI): String? {
         val b64 = sp(ctx).getString(field(p), null) ?: return null
         return runCatching {
             val blob = Base64.decode(b64, Base64.NO_WRAP)
@@ -74,7 +72,7 @@ object ApiKeyStore {
         }.getOrNull()
     }
 
-    fun clear(ctx: Context, p: Provider = Provider.CLAUDE) {
+    fun clear(ctx: Context, p: Provider = Provider.GEMINI) {
         sp(ctx).edit().remove(field(p)).apply()
     }
 

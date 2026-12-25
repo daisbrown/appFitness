@@ -333,7 +333,7 @@ private fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
 }
 
 /**
- * Claude requests from the retry queue, for any day: waiting ones with the next try time,
+ * AI requests from the retry queue, for any day: waiting ones with the next try time,
  * answered ones to check and add, failed ones to retry or delete.
  */
 @Composable
@@ -375,7 +375,7 @@ private fun PendingCard(a: MainActivity) {
 fun modeLabel(mode: String) = stringResource(if (mode == Burn.TRAINING) R.string.mode_training else R.string.mode_walk)
 
 /**
- * Walks and workouts of the selected day from Pulsar or Health Connect. Shown for information: the burned
+ * Walks and workouts of the selected day from Health Connect. Shown for information: the burned
  * kcal reach the target through the two-week average, not by adding to today.
  */
 @Composable

@@ -15,7 +15,7 @@ data class ImportResult(val entries: Int, val weights: Int, val dishes: Int, val
 
 /**
  * Diary backup to and from a file the user picks (Storage Access Framework, no permissions).
- * The file holds the diary, weight log, day targets, "My dishes" with thumbnails and the profile; the API key, the Claude
+ * The file holds the diary, weight log, day targets, "My dishes" with thumbnails and the profile; the API key, the AI
  * answer cache, the retry queue and the barcode cache stay out.
  */
 object BackupStore {

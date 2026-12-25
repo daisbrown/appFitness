@@ -22,8 +22,8 @@ class ActivityFeedTest {
         assertEquals(10, minutes.size)
         assertTrue(minutes.all { it.samples == 60 && it.mode == Burn.WALK && it.origin == ActivitySource.HEALTH_CONNECT })
         val b = Body(Sex.MALE, 45, 180, 90.0)
-        val pulsarLike = (0 until 10).map { ActiveMinute(at(10, it), Burn.WALK, 110.0, 60) }
-        assertEquals(pulsarLike.sumOf { Burn.netKcal(it, b) }, minutes.sumOf { Burn.netKcal(it, b) }, 1e-9)
+        val hcLike = (0 until 10).map { ActiveMinute(at(10, it), Burn.WALK, 110.0, 60) }
+        assertEquals(hcLike.sumOf { Burn.netKcal(it, b) }, minutes.sumOf { Burn.netKcal(it, b) }, 1e-9)
     }
 
     @Test

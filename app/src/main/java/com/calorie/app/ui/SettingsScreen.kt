@@ -138,7 +138,7 @@ private val APP_LANGUAGES = listOf(
 enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int, val color: Color) {
     PROFILE(R.string.profile_title, R.drawable.ic_set_person, Color(0xFF26A69A)),
     GOAL(R.string.goal_title, R.drawable.ic_set_flag, Color(0xFF3BA55C)),
-    CLAUDE(R.string.recognizer_title, R.drawable.ic_set_key, Color(0xFFD97757)),
+    AI(R.string.recognizer_title, R.drawable.ic_set_key, Color(0xFFD97757)),
     THEME(R.string.theme_title, R.drawable.ic_set_palette, Color(0xFF00A5B8)),
     LANGUAGE(R.string.lang_title, R.drawable.ic_set_language, Color(0xFF5C6BC0)),
     /** Not a page: the tile opens the "My dishes" screen. */
@@ -162,7 +162,7 @@ fun SettingsScreen(a: MainActivity) {
             when (page) {
                 SettingsPage.PROFILE -> ProfileSettings(a)
                 SettingsPage.GOAL -> GoalSettings(a)
-                SettingsPage.CLAUDE -> ClaudeSettings(a)
+                SettingsPage.AI -> AiSettings(a)
                 SettingsPage.THEME -> ThemeSettings(a)
                 SettingsPage.LANGUAGE -> LanguageSettings()
                 SettingsPage.DATA -> DataSettings(a)
@@ -220,9 +220,9 @@ private fun tileStatus(a: MainActivity, p: SettingsPage, weight: Double?, entryC
         else stringResource(R.string.tile_profile, Goals.age(prefs.birthDate!!), prefs.heightCm, weight.gramsText())
     }
     SettingsPage.GOAL -> a.target(weight)?.let { stringResource(R.string.tile_goal, it.kcal) } ?: stringResource(R.string.tile_goal_empty)
-    SettingsPage.CLAUDE -> when {
-        !a.hasKey -> stringResource(R.string.tile_claude_none)
-        a.prefs.keyStatus(a.prefs.recognizer.provider) == Prefs.KEY_BAD -> stringResource(R.string.tile_claude_bad)
+    SettingsPage.AI -> when {
+        !a.hasKey -> stringResource(R.string.tile_ai_none)
+        a.prefs.keyStatus(a.prefs.recognizer.provider) == Prefs.KEY_BAD -> stringResource(R.string.tile_ai_bad)
         else -> a.prefs.recognizer.label
     }
     SettingsPage.THEME -> stringResource(themeLabel(a.themeMode))
@@ -400,19 +400,19 @@ private fun ProfileSettings(a: MainActivity) {
             } ?: "--")
             AboutLine(stringResource(R.string.height), prefs.heightCm.takeIf { it > 0 }?.let { stringResource(R.string.height_value, it) } ?: "--")
             AboutLine(stringResource(R.string.weight_title), lastWeight?.let { stringResource(R.string.kg_value, it.kg.gramsText()) } ?: "--")
-            val byPulsar = remember(lastWeight, a.profileVersion, a.activityData) { a.pulsarFactor(lastWeight?.kg) != null }
+            val byHc = remember(lastWeight, a.profileVersion, a.activityData) { a.hcFactor(lastWeight?.kg) != null }
             val byWeight = remember(lastWeight, a.profileVersion, a.trendData) { a.trendFactor(lastWeight?.kg) != null }
             AboutLine(
                 stringResource(R.string.activity),
                 when {
                     byWeight -> stringResource(R.string.activity_by_weight)
-                    byPulsar -> stringResource(R.string.activity_by_pulsar, a.activityData.name)
+                    byHc -> stringResource(R.string.activity_by_hc, a.activityData.name)
                     else -> activityLabel(prefs.activity)
                 },
             )
             OutlinedButton(onClick = { editing = true }) { Text(stringResource(R.string.edit)) }
             WeightTrendBlock(a, lastWeight?.kg)
-            PulsarBlock(a, lastWeight?.kg)
+            HealthConnectBlock(a, lastWeight?.kg)
             return@SettingsCard
         }
         Text(stringResource(R.string.sex), style = MaterialTheme.typography.titleSmall)
@@ -468,18 +468,18 @@ private fun ProfileSettings(a: MainActivity) {
 }
 
 /**
- * Activity from walks and workouts: the switch, the source (Pulsar, Health Connect or automatic)
+ * Activity from walks and workouts: the switch for Health Connect
  * with its state, and what it gives now. When no source works or there are too few days, the
  * manual level stays in force and the text says why.
  */
 @Composable
-private fun PulsarBlock(a: MainActivity, weightKg: Double?) {
+private fun HealthConnectBlock(a: MainActivity, weightKg: Double?) {
     val prefs = a.prefs
     val data = a.activityData
     var on by remember { mutableStateOf(prefs.useHealthConnect) }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(if (on) R.string.activity_pulsar_on else R.string.activity_pulsar_off), Modifier.weight(1f))
+        Text(stringResource(if (on) R.string.activity_hc_on else R.string.activity_hc_off), Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = {
             on = it
             prefs.useHealthConnect = it
@@ -494,7 +494,7 @@ private fun PulsarBlock(a: MainActivity, weightKg: Double?) {
     HealthConnectState(a, data, strong = true)
     val text = when {
         !data.usable -> stringResource(R.string.activity_no_source)
-        else -> pulsarText(a, weightKg) ?: stringResource(R.string.pulsar_few_days, Burn.MIN_DAYS)
+        else -> hcText(a, weightKg) ?: stringResource(R.string.activity_few_days, Burn.MIN_DAYS)
     }
     note(text)
 }
@@ -509,7 +509,7 @@ private fun AllowHealthConnect(a: MainActivity) =
 
 /**
  * Health Connect: what is missing and the button that fixes it. strong - it is the only source
- * left, so a missing access breaks the activity (a filled button); next to a working Pulsar it
+ * left, so a missing access breaks the activity (a filled button); when optional it
  * is optional.
  */
 @Composable
@@ -585,24 +585,24 @@ private fun weightTrendText(a: MainActivity, weightKg: Double?): String? {
     }
 }
 
-/** What Pulsar measured and whether it sets the target; null - too few days. */
+/** What Health Connect measured and whether it sets the target; null - too few days. */
 @Composable
-private fun pulsarText(a: MainActivity, weightKg: Double?): String? {
+private fun hcText(a: MainActivity, weightKg: Double?): String? {
     val calib = remember(weightKg, a.profileVersion, a.activityData) { a.calibration(weightKg) } ?: return null
     val byWeight = remember(weightKg, a.profileVersion, a.trendData) { a.trendFactor(weightKg) != null }
     val note = when {
-        byWeight -> stringResource(R.string.pulsar_by_weight)
-        a.pulsarFactor(weightKg) == null -> stringResource(
-            R.string.pulsar_capped, activityLabel(a.prefs.activity), a.prefs.activity.factor.toString(),
+        byWeight -> stringResource(R.string.activity_note_by_weight)
+        a.hcFactor(weightKg) == null -> stringResource(
+            R.string.activity_capped, activityLabel(a.prefs.activity), a.prefs.activity.factor.toString(),
         )
         else -> null
     }
-    return listOfNotNull(pulsarCalibratedText(calib), note).joinToString(" ")
+    return listOfNotNull(hcCalibratedText(calib), note).joinToString(" ")
 }
 
 @Composable
-private fun pulsarCalibratedText(c: Calibration) =
-    stringResource(R.string.pulsar_calibrated, c.days, c.kcalPerDay.roundToInt(), String.format(Locale.US, "%.2f", c.factor))
+private fun hcCalibratedText(c: Calibration) =
+    stringResource(R.string.activity_calibrated, c.days, c.kcalPerDay.roundToInt(), String.format(Locale.US, "%.2f", c.factor))
 
 @Composable
 private fun GoalSettings(a: MainActivity) {
@@ -661,7 +661,7 @@ private fun GoalSettings(a: MainActivity) {
         val held = remember(lastWeight, a.profileVersion, a.activityData, a.trendData) { a.trendHeld(lastWeight?.kg) }
         val source = listOfNotNull(
             if (byWeight || held) weightTrendText(a, lastWeight?.kg) else null,
-            if (byWeight) null else pulsarText(a, lastWeight?.kg),
+            if (byWeight) null else hcText(a, lastWeight?.kg),
         ).joinToString(" ").ifEmpty { null }
         source?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (t.kgPerWeek > 0) {
@@ -694,27 +694,13 @@ private const val GEMINI_KEYS_URL = "https://aistudio.google.com/apikey"
 private const val GEMINI_USAGE_URL = "https://aistudio.google.com/usage"
 
 @Composable
-private fun ClaudeSettings(a: MainActivity) {
+private fun AiSettings(a: MainActivity) {
     val ctx = LocalContext.current
     // Bumped when a key is saved or removed: the recognizer choice depends on which keys exist.
     var keysTick by remember { mutableIntStateOf(0) }
     val keys = remember(keysTick) { AiKeys.load(ctx) }
 
     RecognizerCard(a, keys)
-
-    // Everything of one provider together: its key, then what only it has.
-    ProviderHeader("Claude", "Anthropic")
-    KeyCard(a, Provider.CLAUDE) { keysTick++ }
-
-    SettingsCard(stringResource(R.string.console_title), help = stringResource(R.string.console_help), secondary = true) {
-        Text(stringResource(R.string.console_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FitRow { style ->
-            CompactButton(onClick = { a.openConsole(Console.KEYS) }) { Text(stringResource(R.string.console_keys), maxLines = 1, style = style) }
-            CompactButton(onClick = { a.openConsole(Console.BILLING) }) { Text(stringResource(R.string.console_billing), maxLines = 1, style = style) }
-            CompactButton(onClick = { a.openConsole(Console.USAGE) }) { Text(stringResource(R.string.console_usage), maxLines = 1, style = style) }
-        }
-    }
-    SpendCard(a, Provider.CLAUDE)
 
     ProviderHeader("Gemini", "Google")
     KeyCard(a, Provider.GEMINI) { keysTick++ }
@@ -837,12 +823,11 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var saved by remember { mutableStateOf(ApiKeyStore.load(ctx, p)) }
-    var editing by remember { mutableStateOf(saved == null && p == Provider.CLAUDE) }
+    var editing by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var status by remember { mutableStateOf(prefs.keyStatus(p)) }
     var checking by remember { mutableStateOf(false) }
     var checkError by remember { mutableStateOf<String?>(null) }
-    val claude = p == Provider.CLAUDE
     // The model the check asks about: the chosen one if it is of this provider.
     val model = prefs.recognizer.takeIf { it.provider == p } ?: Recognizer.entries.first { it.provider == p }
 
@@ -888,10 +873,10 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
         status == Prefs.KEY_BAD -> stringResource(R.string.key_bad, ApiKeyStore.masked(saved!!))
         else -> stringResource(R.string.key_unchecked, ApiKeyStore.masked(saved!!))
     }
-    val inputOk = if (claude) input.startsWith("sk-ant-") && input.length > 20 else input.length > 20 && input.none { it.isWhitespace() }
+    val inputOk = input.length > 20 && input.none { it.isWhitespace() }
     SettingsCard(
         stringResource(R.string.api_key_title), statusText,
-        help = stringResource(if (claude) R.string.claude_help else R.string.gemini_help), secondary = true,
+        help = stringResource(R.string.gemini_help), secondary = true,
     ) {
         checkError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CalColors.Over) }
         if (editing) {
@@ -900,7 +885,7 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(stringResource(R.string.key_field)) },
-                placeholder = { Text(if (claude) "sk-ant-..." else "AIza...") },
+                placeholder = { Text("API key") },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
@@ -908,9 +893,7 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
                 OutlinedButton(onClick = { clipboard.getText()?.text?.trim()?.let { input = it } }) {
                     Text(stringResource(R.string.paste), maxLines = 1, style = style)
                 }
-                if (saved != null || !claude) {
-                    OutlinedButton(onClick = { editing = false; input = "" }) { Text(stringResource(R.string.cancel), maxLines = 1, style = style) }
-                }
+                OutlinedButton(onClick = { editing = false; input = "" }) { Text(stringResource(R.string.cancel), maxLines = 1, style = style) }
                 OutlinedButton(enabled = inputOk, onClick = {
                     ApiKeyStore.save(ctx, input, p)
                     saved = input
@@ -920,9 +903,6 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
                     keysChanged()
                     check(saved!!)
                 }) { Text(stringResource(R.string.key_save), maxLines = 1, style = style) }
-            }
-            if (claude && input.isNotEmpty() && !input.startsWith("sk-ant-")) {
-                Text(stringResource(R.string.key_format), style = MaterialTheme.typography.bodySmall, color = CalColors.Warn)
             }
         } else if (saved == null) {
             // Gemini is optional: no empty field on the page until it is wanted.
@@ -939,7 +919,7 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
                     saved = null
                     status = Prefs.KEY_UNKNOWN
                     prefs.setKeyStatus(p, status)
-                    editing = claude
+                    editing = false
                     keysChanged()
                 }) { Text(stringResource(R.string.delete), maxLines = 1, style = style) }
             }

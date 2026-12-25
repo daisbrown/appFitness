@@ -3,7 +3,7 @@ package com.calorie.app.logic
 import java.security.MessageDigest
 
 /**
- * Keys for the dish library and the Claude answer cache. No Android dependencies, so the
+ * Keys for the dish library and the AI answer cache. No Android dependencies, so the
  * normalization can be unit tested.
  */
 object Keys {

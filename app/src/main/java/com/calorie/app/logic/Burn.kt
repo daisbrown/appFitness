@@ -8,7 +8,7 @@ import kotlin.math.min
 
 /**
  * One minute of a walk or workout: minute start (ms), mode, average heart rate, and how many
- * seconds of the minute it covers (for Pulsar - the sample count, about one a second).
+ * seconds of the minute it covers (the sample count, about one a second).
  * A Health Connect workout without heart rate has bpm 0 and instead its share of the kcal its
  * app counted (kcalGross - with the resting part) and the MET of its kind as the upper bound.
  */
@@ -41,7 +41,7 @@ data class Calibration(val days: Int, val kcalPerDay: Double, val factor: Double
  * Energy burned in walks and workouts, from heart rate. Keytel et al. (2005) gives gross
  * kJ/min from HR, weight, age and sex; the basal rate share of that minute is subtracted,
  * because BMR is already in the daily target. Only walk and workout minutes come from
- * Pulsar or Health Connect, so resting time is never counted twice.
+ * Health Connect, so resting time is never counted twice.
  */
 object Burn {
     const val WALK = "walk"

@@ -185,7 +185,7 @@ private fun WeightSection(a: MainActivity, all: List<WeightMark>, targetOn: (Lon
     // yesterday's food. Today is not over yet and would always look low.
     var touchX by remember { mutableStateOf<Float?>(null) }
     val eaten = totals.mapNotNull { t -> targetOn(t.day)?.takeIf { it > 0 }?.let { t.day + 1 to (t.kcal to it) } }.toMap()
-    // Activity (Pulsar or Health Connect) of the same day, shifted the same way; only where there is a bar to put it in.
+    // Activity (Health Connect) of the same day, shifted the same way; only where there is a bar to put it in.
     val walked = burned.filterValues { it >= 1 }.mapKeys { it.key + 1 }.filterKeys { it in eaten }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +260,7 @@ private fun dayRange(points: List<WeightMark>) = points.first().day to points.la
 /**
  * Weight line by day; the dashed line is the target weight when it fits a sensible scale.
  * A touch here or on the intake chart below shows the date, weight and the previous day's kcal
- * (`eaten`) of the nearest point, as in Pulsar.
+ * (`eaten`) of the nearest point.
  */
 @Composable
 private fun WeightChart(

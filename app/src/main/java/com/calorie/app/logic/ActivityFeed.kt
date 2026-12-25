@@ -5,8 +5,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Where walks and workouts come from. Pulsar is the native source; Health Connect is the
- * compatibility mode for watches and apps Pulsar knows nothing about (Samsung Health and
+ * Where walks and workouts come from. Health Connect is the
+ * source for watches and apps (Samsung Health and
  * the like). The key is stored in preferences - do not rename.
  */
 enum class ActivitySource(val key: String) {
@@ -35,8 +35,8 @@ data class HcSession(
 data class HrSample(val time: Long, val bpm: Double)
 
 /**
- * Health Connect workouts turned into the same minutes Pulsar gives, so Burn treats both alike.
- * Watches write heart rate much more sparsely than Pulsar (every few seconds to every few
+ * Health Connect workouts turned into active minutes, so Burn treats both alike.
+ * Watches write heart rate much sparsely (every few seconds to every few
  * minutes), so the sample count says nothing about coverage here: a minute counts by how much
  * of it the workout covers. A minute without its own sample borrows the nearest one up to
  * FILL_MIN minutes away.
@@ -118,9 +118,9 @@ object HcMinutes {
 }
 
 /**
- * Which minutes the calculations get. In AUTO Pulsar wins where it was running and Health
- * Connect fills the rest of the day: Pulsar may be started only for the evening walk while the
- * watch records the day. A Health Connect minute within Burn.SESSION_GAP_MIN of a Pulsar minute
+ * Which minutes the calculations get. Passes through Health Connect
+ * minutes as recorded.
+ * 
  * is dropped, so a walk recorded by both (with clocks a little apart) is counted once.
  */
 object ActivityMerge {

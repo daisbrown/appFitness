@@ -52,11 +52,10 @@ suspend fun <T> askInOrder(
 }
 
 /** Who runs a recognizer: each provider has its own API key. */
-enum class Provider { CLAUDE, GEMINI }
+enum class Provider { GEMINI }
 
 /**
- * Food recognizers the user can choose from. key is stored in Prefs - do not rename; the key
- * of a removed one (haiku-4-5) reads back as DEFAULT.
+ * Food recognizers the user can choose from. key is stored in Prefs - do not rename.
  * Prices in nano-dollars per token (whole numbers, see Pricing), paid list prices. Gemini on
  * its free tier costs nothing (freeTier): its price is shown as "what it would cost".
  */
@@ -69,11 +68,10 @@ enum class Recognizer(
     val outputNano: Long,
     val freeTier: Boolean = false,
 ) {
-    HAIKU_5_5("haiku-5-5", Provider.CLAUDE, "claude-haiku-5-5", "Claude Haiku 5.5", 100, 500),
     GEMINI_LITE("gemini-flash-lite", Provider.GEMINI, "gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", 300, 2500, freeTier = true);
 
     companion object {
-        val DEFAULT = HAIKU_5_5
+        val DEFAULT = GEMINI_LITE
 
         fun byKey(k: String?) = entries.firstOrNull { it.key == k } ?: DEFAULT
 

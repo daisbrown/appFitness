@@ -1,7 +1,7 @@
 package com.calorie.app.logic
 
 /**
- * When to resend a queued Claude request after a temporary failure (overload, 429, no network).
+ * When to resend a queued AI request after a temporary failure (overload, 429, no network).
  * Failed requests are not billed, so retrying is free; the delay grows so a long outage
  * does not drain the battery, and after GIVE_UP_MS the user decides.
  */

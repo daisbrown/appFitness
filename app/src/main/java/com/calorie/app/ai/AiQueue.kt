@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** How many recent Claude answers to keep in the cache. */
+/** How many recent AI answers to keep in the cache. */
 private const val AI_CACHE_KEEP = 300
 private const val WORK_NAME = "ai_queue"
 
@@ -58,7 +58,7 @@ class AiAnswer(
 )
 
 /**
- * Claude requests with the answer cache, and the retry queue: a request that failed for a
+ * AI requests with the answer cache, and the retry queue: a request that failed for a
  * temporary reason (overload, 429, no network) is saved in the pending table and resent by
  * AiQueueWorker, so the user does not have to type the description or take the photo again.
  */

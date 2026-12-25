@@ -64,15 +64,6 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
-    // The Anthropic SDK pulls in Jackson and Kotlin: the same metadata files in several jars.
-    packaging {
-        resources {
-            excludes += setOf(
-                "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*",
-                "META-INF/*.kotlin_module", "META-INF/versions/9/previous-compilation-data.bin",
-            )
-        }
-    }
 }
 
 kotlin {
@@ -99,19 +90,17 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
-    // Retry queue for Claude requests: resends in the background once the service is back.
+    // Retry queue for AI requests: resends in the background once the service is back.
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     ksp("androidx.room:room-compiler:2.7.2")
-    // Claude API (food recognition from photos and text).
-    implementation("com.anthropic:anthropic-java:2.66.0")
-    // Gemini over plain REST; the same OkHttp the Claude SDK already brings.
+    // Gemini over plain REST.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Claude Console pages in an in-app browser tab.
+    // Google AI Studio pages in an in-app browser tab.
     implementation("androidx.browser:browser:1.8.0")
     // Google barcode scanner: ready-made UI, no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
-    // Walks and workouts from watches and apps other than Pulsar (compatibility mode).
+    // Walks and workouts from watches and apps via Health Connect.
     implementation("androidx.health.connect:connect-client:1.1.0")
     // Google services pull in an old Fragment, and activity results require 1.3+.
     implementation("androidx.fragment:fragment-ktx:1.8.6")

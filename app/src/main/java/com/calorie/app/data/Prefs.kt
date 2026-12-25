@@ -88,7 +88,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("hc_export", false)
         set(v) = sp.edit().putBoolean("hc_export", v).apply()
 
-    /** Expenditure from the weight trend ahead of Pulsar and the manual level, when there is enough data. */
+    /** Expenditure from the weight trend ahead of Health Connect and the manual level, when there is enough data. */
     var activityFromWeight: Boolean
         get() = sp.getBoolean("activity_from_weight", true)
         set(v) = sp.edit().putBoolean("activity_from_weight", v).apply()
@@ -125,19 +125,16 @@ class Prefs(context: Context) {
         get() = sp.getString("colors", COLORS_APP) ?: COLORS_APP
         set(v) = sp.edit().putString("colors", v).apply()
 
-    /** Result of the last Claude key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
-    var keyStatus: String
-        get() = sp.getString("key_status", KEY_UNKNOWN) ?: KEY_UNKNOWN
-        set(v) = sp.edit().putString("key_status", v).apply()
-
-    /** The same for the Gemini key. */
+    /** Result of the last Gemini key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
     var geminiKeyStatus: String
         get() = sp.getString("gemini_key_status", KEY_UNKNOWN) ?: KEY_UNKNOWN
         set(v) = sp.edit().putString("gemini_key_status", v).apply()
 
-    fun keyStatus(p: Provider) = if (p == Provider.GEMINI) geminiKeyStatus else keyStatus
+    fun keyStatus(p: Provider) = geminiKeyStatus
 
-    fun setKeyStatus(p: Provider, v: String) = if (p == Provider.GEMINI) geminiKeyStatus = v else keyStatus = v
+    fun setKeyStatus(p: Provider, v: String) {
+        geminiKeyStatus = v
+    }
 
     /**
      * Whether the Gemini key is on the paid tier (billing linked to its project). Google does not
@@ -174,9 +171,7 @@ class Prefs(context: Context) {
      */
     class Usage(val requests: Int, val input: Long, val output: Long, val nanoUsd: Long, val since: Long, val today: Int)
 
-    /** Claude keeps its keys from before Gemini, so the old counter goes on. */
     private fun usageKey(p: Provider, name: String) = when (p) {
-        Provider.CLAUDE -> if (name == "since") "usage_since" else "ai_$name"
         Provider.GEMINI -> "gem_$name"
     }
 
@@ -186,8 +181,7 @@ class Prefs(context: Context) {
         val input = sp.getLong(usageKey(p, "in"), 0)
         val output = sp.getLong(usageKey(p, "out"), 0)
         val nanoKey = usageKey(p, "nano_usd")
-        // Counters from before nano-dollars were all Haiku 4.5.
-        val nano = if (sp.contains(nanoKey) || p != Provider.CLAUDE) sp.getLong(nanoKey, 0) else Pricing.legacyNanoUsd(input, output)
+        val nano = sp.getLong(nanoKey, 0)
         val today = if (sp.getLong(usageKey(p, "day"), -1) == googleDay()) sp.getInt(usageKey(p, "today"), 0) else 0
         return Usage(sp.getInt(usageKey(p, "requests"), 0), input, output, nano, sp.getLong(usageKey(p, "since"), 0), today)
     }

@@ -52,7 +52,7 @@ data class Entry(
 data class WeightMark(@PrimaryKey val day: Long, val kg: Double)
 
 /**
- * Daily kcal target as it was on that day. The target follows weight, age and the Pulsar
+ * Daily kcal target as it was on that day. The target follows weight, age and the Health Connect
  * average, so a past day measured against today's target would change its balance after
  * the fact. Today's row is rewritten while the day lasts; the last value stays.
  */
@@ -75,7 +75,7 @@ data class CachedProduct(
 
 /**
  * Dish in the "My dishes" library: everything ever logged or prepared in advance, with values
- * per 100 g and the last portion weight. Repeating from the library costs no Claude request.
+ * per 100 g and the last portion weight. Repeating from the library costs no AI request.
  * id - Keys.dish(name); uses - how many times it went into the diary (0 - prepared, not eaten yet).
  * barcode - a scan finds the dish here before Open Food Facts, also offline.
  */
@@ -106,12 +106,12 @@ class DishPhoto(@PrimaryKey val id: String, val jpeg: ByteArray)
 /** What a dish gets besides its values when saved: a thumbnail and the barcode it was scanned by. */
 class DishExtra(val thumb: ByteArray? = null, val barcode: String? = null)
 
-/** Claude answer (report_food tool input) by Keys.photo / Keys.description. */
+/** AI answer by Keys.photo / Keys.description. */
 @Entity(tableName = "ai_cache")
 data class AiCached(@PrimaryKey val id: String, val json: String, val ts: Long)
 
 /**
- * Claude request waiting for a retry after a temporary failure, or its answer waiting for
+ * AI request waiting for a retry after a temporary failure, or its answer waiting for
  * the user. day and meal are fixed when the request was made: a lunch confirmed in the
  * evening is still lunch. A photo lives in a file next to it (AiQueue.jpegFile), text or the
  * photo hint in text. since - start of the current retry window (Retry.giveUp).
@@ -465,7 +465,7 @@ abstract class FoodDb : RoomDatabase() {
     companion object {
         @Volatile private var instance: FoodDb? = null
 
-        /** v2: the retry queue for Claude requests. SQL copied from the generated FoodDb_Impl. */
+        /** v2: the retry queue for AI requests. SQL copied from the generated FoodDb_Impl. */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(PENDING_SQL)

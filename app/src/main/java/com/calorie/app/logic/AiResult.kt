@@ -56,7 +56,7 @@ object AiParser {
 }
 
 /**
- * Spending in nano-dollars per token (prices of each Recognizer; Claude prompts here are a few
+ * Spending in nano-dollars per token (prices of each Recognizer; AI prompts here are a few
  * thousand tokens, under the 100K price step): whole numbers, so the counter adds up without rounding.
  */
 object Pricing {

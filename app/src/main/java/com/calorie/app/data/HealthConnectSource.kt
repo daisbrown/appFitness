@@ -44,10 +44,10 @@ data class HcData(
 
 /**
  * Walks and workouts from Health Connect: workouts written by any app (Samsung Health, a watch
- * app, Pulsar does not write them) with the heart rate inside them, from any app as well
- * (Pulsar writes it, so a walk the phone detected while Pulsar was measuring has a pulse).
+ * app) with the heart rate inside them.
+ * 
  * A workout without heart rate goes by the kcal its app wrote (HcMinutes).
- * Heart rate is read per workout, not for the whole period: Pulsar writes a record every
+ * Heart rate is read per workout, not for the whole period: continuous records would
  * minute of the day, months of that would be hundreds of thousands of records on every resume.
  */
 object HealthConnectSource {

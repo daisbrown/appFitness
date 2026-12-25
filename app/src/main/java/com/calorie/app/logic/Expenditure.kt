@@ -51,7 +51,7 @@ object Expenditure {
     }
 
     /**
-     * Activity multiplier from the trend; null - it is above [formula] (Pulsar or the manual
+     * Activity multiplier from the trend; null - it is above [formula] (Health Connect or the manual
      * level). The trend only lowers the target: water lost in the first weeks of a diet
      * overstates it (2 weeks once gave +570 kcal), and a faster loss than planned goes to the
      * deficit instead of being eaten.

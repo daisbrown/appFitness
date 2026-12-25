@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Food recognition with Gemini (generateContent REST, no SDK). The answer is JSON constrained by
- * response_schema with the same fields as Claude's report_food tool, so AiParser reads both.
+ * response_schema, read by AiParser.
  * Field names follow the documented shell examples: system_instruction, inline_data,
  * response_mime_type, response_schema with upper case types. On the free tier Google may use
  * what is sent to improve its products - the app says so next to the choice.

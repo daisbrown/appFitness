@@ -160,7 +160,7 @@ private fun AddMenu(a: MainActivity) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.need_key))
-                    Button(onClick = { a.openSettings(SettingsPage.CLAUDE) }) { Text(stringResource(R.string.need_key_btn)) }
+                    Button(onClick = { a.openSettings(SettingsPage.AI) }) { Text(stringResource(R.string.need_key_btn)) }
                 }
             }
         }
@@ -293,7 +293,7 @@ private fun TextInput(a: MainActivity, o: Overlay.TextInput) {
 
 /**
  * Where the photo or text goes. Gemini is named whenever it may answer - chosen or as a fallback
- * after the Claude models are gone - since on its free tier Google may use what is sent.
+ * On its free tier Google may use what is sent.
  * On the paid tier it does not, and the note says only where the request goes.
  */
 @Composable
@@ -681,9 +681,9 @@ private fun failureText(f: AiFailure?, hasKey: Boolean, by: Recognizer?): String
 @Composable
 private fun FixButton(a: MainActivity, f: AiFailure?) {
     when (f) {
-        AiFailure.BAD_KEY -> Button(onClick = { a.openSettings(SettingsPage.CLAUDE) }) { Text(stringResource(R.string.need_key_btn)) }
-        AiFailure.MODEL_GONE -> Button(onClick = { a.openSettings(SettingsPage.CLAUDE) }) { Text(stringResource(R.string.recognizer_choose)) }
-        AiFailure.NO_CREDIT -> Button(onClick = { a.openConsole(Console.BILLING) }) { Text(stringResource(R.string.console_billing)) }
+        AiFailure.BAD_KEY -> Button(onClick = { a.openSettings(SettingsPage.AI) }) { Text(stringResource(R.string.need_key_btn)) }
+        AiFailure.MODEL_GONE -> Button(onClick = { a.openSettings(SettingsPage.AI) }) { Text(stringResource(R.string.recognizer_choose)) }
+        AiFailure.NO_CREDIT -> Button(onClick = { a.openConsole(Console.KEYS) }) { Text(stringResource(R.string.console_keys)) }
         else -> {}
     }
 }
