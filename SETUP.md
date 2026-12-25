@@ -61,15 +61,7 @@ The temporary copy, the APK, and the installed test app were then removed. No ap
 
 ## Start here
 
-1. Read `REVIEW.md`. It wins over `SPEC.md`.
-2. Clone the references. `_refs/` is ignored by Git.
-```bash
-git clone https://github.com/alexandrslesarenko/calorie.git _refs/calorie
-git -C _refs/calorie checkout 014e0de4055248684d3e2c24529f0ca2c8697182
-git clone https://github.com/RepDB/exercise-dataset.git _refs/exercise-dataset
-git -C _refs/exercise-dataset checkout 240f80216db18050f19d9cd8402ca126476d2b96
-```
-3. Do build plan step 1 in `REVIEW.md` section 4.
+Read `BUILD.md`. Start at step 1.
 
 ## Run on the emulator
 

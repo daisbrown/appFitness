@@ -2,7 +2,7 @@
 
 Date: 24 December 2026. Reviews `SPEC.md` against the reference code.
 
-**If this file and `SPEC.md` disagree, this file wins.**
+**Order of authority: `BUILD.md`, then this file, then `SPEC.md`.**
 
 ## Sources
 
@@ -279,7 +279,7 @@ treadmill: v = speedKmh * 1000 / 60;  g = inclinePct / 100
 - Incline empty: use 0. Clamp incline to 0–30. Clamp speed to 1–25.
 - Speed empty: use MET 3.5 for walk and 8.0 for run. RepDB gives `walking` 3.5.
 - RepDB machine MET values (5 to 6) are high when the duration includes rest. Default intensity to low for strength.
-- v1 is metric only. Accept `,` and `.` as decimal signs. `parseNumber` already does this.
+- Store metric. The user is in the US, so default the inputs to mph, lb, and ft/in, with a metric switch. Accept `,` and `.` as decimal signs.
 
 Test values for 70 kg, 30 minutes:
 
@@ -402,34 +402,9 @@ Create one release keystore. Back it up outside Git. A build signed with a diffe
 
 ---
 
-# 4. Build plan for Helium
+# 4. Build plan
 
-Do one step at a time. Commit after each step. Do not start a step while the previous check fails.
-
-**Toolchain (do not upgrade during the port):** JDK 17, Gradle 8.13, AGP 8.11.1, Kotlin 2.2.0, compileSdk 36, minSdk 31. Install Android Studio and SDK 36 first.
-
-| # | Work | Main files | Done when |
-|---|---|---|---|
-| 1 | Copy `calorie`, unchanged | whole project | `./gradlew testDebugUnitTest assembleDebug` passes |
-| 2 | Remove Claude, Pulsar, transfer, extra locales (C4). Rename to `com.appfitness.android` | see C4 | Tests pass, grep is clean, app starts |
-| 3 | Fix duplicate calls (C1–C3), new keys UI. Read C0 before the live request | `ai/*`, `data/Db.kt`, `logic/Retry.kt`, `MainActivity.kt` | C1 and C2 tests pass. One live photo request works |
-| 4 | New schema at version 1, sugar, backup format 4 (C5, C7) | `data/Db.kt`, `logic/Nutrition.kt`, `logic/Backup.kt`, `logic/AiResult.kt`, `logic/OffParser.kt`, edit forms | Backup round-trip test passes |
-| 5 | Goal date, macros, workout math (C6) | `logic/Goals.kt`, new `logic/Workout.kt` | Unit tests include the treadmill table |
-| 6 | Theme, glow, 5 tabs, Swedish strings | `ui/Common.kt`, `res/values*/strings.xml` | Both themes at 200% font. No missing `sv` string |
-| 7 | Machine import and catalog | `assets/exercises/`, `ui/Workouts*.kt` | 9 seeded IDs show. Smooth scroll on release build |
-| 8 | Water and reminders | `ui/`, `logic/Reminder.kt`, worker | Next-slot tests pass, with midnight crossing |
-| 9 | Mood, progress charts, PDF and CSV | `ui/`, `data/Export*.kt` | PDF opens, Swedish characters are correct |
-| 10 | Meal suggestions | `ai/`, `meal_plan` | Second open sends 0 requests |
-| 11 | About screen, privacy text, signed release | `ui/SettingsScreen.kt` | Installed on the Pixel |
-
-**Install on the Pixel 10 Pro XL:**
-1. Open Settings → About phone. Tap "Build number" 7 times.
-2. Open Settings → System → Developer options. Turn on USB debugging.
-3. Connect the cable. Accept the prompt on the phone.
-4. Run:
-```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
+The build plan is in `BUILD.md`. It replaces the plan that was here.
 
 ---
 
