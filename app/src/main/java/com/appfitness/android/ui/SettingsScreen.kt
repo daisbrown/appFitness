@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1088,6 +1089,20 @@ private fun DataSettings(a: MainActivity) {
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (failed) CalColors.Over else MaterialTheme.colorScheme.onSurface) }
     HealthConnectExportCard(a)
+    val sv = Locale.getDefault().language == "sv"
+    SettingsCard(if (sv) "Om appen & Integritet" else "About & Privacy", secondary = true) {
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        Text("Exercise data by RepDB (repdb.co)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.clickable { a.openConsole("https://repdb.co") })
+        Text("Based on calorie (Apache 2.0)", style = MaterialTheme.typography.bodySmall, color = muted)
+        Text("Open Food Facts (ODbL)", style = MaterialTheme.typography.bodySmall, color = muted)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            if (sv) "På Googles gratispaket kan foton och text användas och granskas för att förbättra tjänsten. Fota inte ansikten eller personliga dokument."
+            else "On the free Gemini tier, Google may use and review submitted photos and text to improve its products. Avoid photographing faces or personal documents.",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+    }
 
     toReplace?.let { data ->
         val fmt = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
