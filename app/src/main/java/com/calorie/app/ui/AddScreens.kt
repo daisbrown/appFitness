@@ -123,8 +123,6 @@ fun OverlayScreen(a: MainActivity, o: Overlay) {
         is Overlay.Queued -> Queued(a, o)
         Overlay.Library -> LibraryScreen(a)
         is Overlay.DishEdit -> DishEditScreen(a, o)
-        Overlay.TransferSend -> TransferSendScreen(a)
-        is Overlay.TransferReceive -> TransferReceiveScreen(a, o)
     }
 }
 
