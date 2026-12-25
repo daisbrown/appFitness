@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
         }
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var themeMode by mutableStateOf(Prefs.THEME_DARK)
+    var themeStyle by mutableStateOf(AppThemeStyle.PASTEL_GLOW)
     var languageChosen by mutableStateOf(false)
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
@@ -395,6 +396,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         themeMode = prefs.theme
+        themeStyle = AppThemeStyle.byKey(prefs.themeStyle)
         languageChosen = prefs.languageChosen
         // A language change recreates the activity: keep the same day and settings page.
         savedInstanceState?.let { st ->
@@ -437,7 +439,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            AppTheme(dark) { Surface(Modifier.fillMaxSize()) { Root() } }
+            AppTheme(dark, style = themeStyle) { Surface(Modifier.fillMaxSize()) { Root() } }
         }
     }
 

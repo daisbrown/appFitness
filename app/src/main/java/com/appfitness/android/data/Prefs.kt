@@ -171,6 +171,11 @@ class Prefs(context: Context) {
         get() = sp.getString("theme", THEME_DARK) ?: THEME_DARK
         set(v) = sp.edit().putString("theme", v).apply()
 
+    /** Color style key from AppThemeStyle (pastel_glow, cyber_neon, cotton_candy, pink_crystal). */
+    var themeStyle: String
+        get() = sp.getString("theme_style", "pastel_glow") ?: "pastel_glow"
+        set(v) = sp.edit().putString("theme_style", v).apply()
+
     /** Result of the last Gemini key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
     var geminiKeyStatus: String
         get() = sp.getString("gemini_key_status", KEY_UNKNOWN) ?: KEY_UNKNOWN

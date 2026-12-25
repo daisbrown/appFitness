@@ -1110,15 +1110,63 @@ private fun KeyCard(a: MainActivity, p: Provider, onKeysChanged: () -> Unit) {
 
 @Composable
 private fun ThemeSettings(a: MainActivity) {
+    val sv = Locale.getDefault().language == "sv"
     SettingsCard(stringResource(R.string.theme_title)) {
         FitRow { style ->
-            listOf(Prefs.THEME_SYSTEM, Prefs.THEME_LIGHT, Prefs.THEME_DARK).forEach { mode ->
+            listOf(Prefs.THEME_DARK, Prefs.THEME_LIGHT, Prefs.THEME_SYSTEM).forEach { mode ->
                 FilterChip(
                     selected = a.themeMode == mode,
                     onClick = { a.themeMode = mode; a.prefs.theme = mode },
                     label = { Text(stringResource(themeLabel(mode)), maxLines = 1, style = style) },
                 )
             }
+        }
+    }
+    SettingsCard(if (sv) "Färgstil" else "Color Style", secondary = true) {
+        AppThemeStyle.entries.forEach { st ->
+            val selected = a.themeStyle == st
+            Card(
+                onClick = {
+                    a.themeStyle = st
+                    a.prefs.themeStyle = st.key
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glow(st.glowPrimary, radius = 14.dp, secondary = st.glowSecondary),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(listOf(st.glowSecondary, st.glowPrimary)),
+                                CircleShape,
+                            )
+                    )
+                    Text(
+                        if (sv) st.labelSv else st.labelEn,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Text(if (sv) "Vald" else "Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                val next = a.themeStyle.next()
+                a.themeStyle = next
+                a.prefs.themeStyle = next.key
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (sv) "Byt till nästa stil" else "Cycle next style")
         }
     }
 }

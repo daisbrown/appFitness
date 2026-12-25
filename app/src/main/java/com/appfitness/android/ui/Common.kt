@@ -24,8 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
+fun AppTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    style: AppThemeStyle = AppThemeStyle.PASTEL_GLOW,
+    content: @Composable () -> Unit,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalAppThemeStyle provides style) {
+        MaterialTheme(colorScheme = style.scheme(dark), content = content)
+    }
 }
 
 /**

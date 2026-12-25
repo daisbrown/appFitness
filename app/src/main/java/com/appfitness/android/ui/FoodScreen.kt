@@ -89,7 +89,8 @@ fun FoodScreen(a: MainActivity) {
         Text(stringResource(R.string.tab_food), style = MaterialTheme.typography.titleLarge)
 
         // Quick-add actions
-        Card(Modifier.fillMaxWidth().glow(Pink)) {
+        val appStyle = LocalAppThemeStyle.current
+        Card(Modifier.fillMaxWidth().glow(appStyle.glowPrimary, secondary = appStyle.glowSecondary)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FitRow { style ->
                     OutlinedButton(onClick = { a.takePhoto() }) { Text(stringResource(R.string.way_photo), maxLines = 1, style = style) }
@@ -106,7 +107,7 @@ fun FoodScreen(a: MainActivity) {
         }
 
         // My Dishes (zero API cost reuse)
-        Card(Modifier.fillMaxWidth().glow(Cyan)) {
+        Card(Modifier.fillMaxWidth().glow(appStyle.glowSecondary, secondary = appStyle.glowPrimary)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.my_dishes), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

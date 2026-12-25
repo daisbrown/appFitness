@@ -208,6 +208,19 @@ private fun DayHeader(a: MainActivity) {
         IconButton(onClick = { a.day++ }, enabled = a.day < today) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next))
         }
+        val curStyle = LocalAppThemeStyle.current
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(50))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(curStyle.glowSecondary, curStyle.glowPrimary)))
+                .glow(curStyle.glowPrimary, radius = 14.dp, secondary = curStyle.glowSecondary)
+                .clickable {
+                    val next = a.themeStyle.next()
+                    a.themeStyle = next
+                    a.prefs.themeStyle = next.key
+                },
+        )
     }
 }
 
@@ -228,8 +241,9 @@ fun dayTitle(day: Long, inline: Boolean = false): String {
 @Composable
 private fun Summary(eaten: Nutrients, target: Target?, sugarMissing: Int = 0, sugarGoalG: Int = 90) {
     val colors = MaterialTheme.colorScheme
+    val appStyle = LocalAppThemeStyle.current
     val over = target != null && eaten.kcal > target.kcal
-    val ring = if (over) CalColors.Over else Pink
+    val ring = if (over) CalColors.Over else appStyle.glowPrimary
     val rawShare = if (target == null || target.kcal <= 0) 0f else (eaten.kcal / target.kcal).toFloat().coerceIn(0f, 1f)
     val share by androidx.compose.animation.core.animateFloatAsState(
         targetValue = rawShare,
@@ -423,7 +437,8 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
         label = "water",
     )
     val sv = java.util.Locale.getDefault().language == "sv"
-    Card(Modifier.fillMaxWidth().glow(Cyan)) {
+    val appStyle = LocalAppThemeStyle.current
+    Card(Modifier.fillMaxWidth().glow(appStyle.glowSecondary, secondary = appStyle.glowPrimary)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.water), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -432,7 +447,7 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
             LinearProgressIndicator(
                 progress = { animFrac },
                 modifier = Modifier.fillMaxWidth().height(10.dp),
-                color = Cyan,
+                color = appStyle.glowSecondary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -463,7 +478,8 @@ private fun MoodCard(a: MainActivity) {
     val sv = java.util.Locale.getDefault().language == "sv"
     var mood by remember(a.day, cur) { mutableStateOf(cur?.mood ?: 3) }
     var stress by remember(a.day, cur) { mutableStateOf(cur?.stress ?: 2) }
-    Card(Modifier.fillMaxWidth().glow(Pink)) {
+    val appStyle = LocalAppThemeStyle.current
+    Card(Modifier.fillMaxWidth().glow(appStyle.glowPrimary, secondary = appStyle.glowSecondary)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (sv) "Humör & Stress" else "Mood & Stress", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

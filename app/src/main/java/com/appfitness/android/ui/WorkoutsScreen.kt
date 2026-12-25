@@ -218,10 +218,11 @@ fun WorkoutsScreen(a: MainActivity) {
 
         items(filtered, key = { it.id }, contentType = { "machine" }) { m ->
             val pinned = machineMap[m.id]?.bookmarked == true
+            val appStyle = LocalAppThemeStyle.current
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glow(if (pinned) Pink else Cyan, radius = 16.dp)
+                    .glow(if (pinned) appStyle.glowPrimary else appStyle.glowSecondary, radius = 16.dp)
                     .clickable { selected = m },
                 shape = RoundedCornerShape(16.dp),
             ) {
