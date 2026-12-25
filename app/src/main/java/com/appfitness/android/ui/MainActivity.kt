@@ -14,16 +14,24 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -108,6 +116,10 @@ import com.appfitness.android.logic.Expenditure
 import com.appfitness.android.logic.Goals
 import com.appfitness.android.logic.TrendStatus
 import com.appfitness.android.logic.Target
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -115,6 +127,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -228,6 +241,7 @@ class MainActivity : ComponentActivity() {
     var themeStyle by mutableStateOf(AppThemeStyle.PASTEL_GLOW)
     var catEasterEgg by mutableStateOf(true)
     var languageChosen by mutableStateOf(false)
+    var showSplash by mutableStateOf(true)
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
     /** Bumped on any profile or goal change so screens recalculate the target. */
@@ -401,9 +415,15 @@ class MainActivity : ComponentActivity() {
         catEasterEgg = prefs.catEasterEgg
         languageChosen = prefs.languageChosen
         // A language change recreates the activity: keep the same day and settings page.
-        savedInstanceState?.let { st ->
-            day = st.getLong(STATE_DAY, day)
-            settingsPage = st.getString(STATE_SETTINGS_PAGE)?.let { n -> SettingsPage.entries.firstOrNull { it.name == n } }
+        if (savedInstanceState != null) {
+            showSplash = false
+            day = savedInstanceState.getLong(STATE_DAY, day)
+            settingsPage = savedInstanceState.getString(STATE_SETTINGS_PAGE)?.let { n -> SettingsPage.entries.firstOrNull { it.name == n } }
+        }
+        // Proactively ask Google Play Services to download the Barcode UI module on sideloaded APKs.
+        runCatching {
+            val req = ModuleInstallRequest.newBuilder().addApi(scanner()).build()
+            ModuleInstall.getClient(this).installModules(req)
         }
         hasKey = AiKeys.load(this).any
         hcExportOn = prefs.hcExport
@@ -490,10 +510,30 @@ class MainActivity : ComponentActivity() {
                 onPick = { tag ->
                     prefs.languageChosen = true
                     languageChosen = true
+                    showSplash = false
                     getSystemService(android.app.LocaleManager::class.java).applicationLocales =
                         android.os.LocaleList.forLanguageTags(tag)
                 }
             )
+            return
+        }
+        if (showSplash) {
+            LaunchedEffect(Unit) {
+                delay(1500)
+                showSplash = false
+            }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .clickable { showSplash = false }
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CatWelcomeHeader()
+                Text("appFitness", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             return
         }
         val pager = rememberPagerState { MainTab.entries.size }
@@ -562,6 +602,25 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun CatWelcomeHeader() {
+        Image(
+            painter = painterResource(R.drawable.ic_cat_launcher),
+            contentDescription = "Bangchot",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(144.dp)
+                .glow(Pink, 72.dp)
+                .clip(CircleShape),
+        )
+        Text(
+            "Bangchot!",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+
+    @Composable
     private fun LanguagePickerScreen(onPick: (String) -> Unit) {
         var chosen by remember { mutableStateOf("sv") }
         Column(
@@ -569,7 +628,8 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("appFitness", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            CatWelcomeHeader()
+            Text("appFitness", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Välj språk / Choose language", style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilterChip(selected = chosen == "sv", onClick = { chosen = "sv" }, label = { Text("Svenska") })
@@ -833,9 +893,55 @@ class MainActivity : ComponentActivity() {
     )
 
     fun scanBarcode() {
-        scanner().startScan()
+        val sc = scanner()
+        sc.startScan()
             .addOnSuccessListener { b -> b.rawValue?.let(::lookupBarcode) }
-            .addOnFailureListener { e -> overlay = Overlay.Failed(null, getString(R.string.scan_failed, e.message ?: "")) }
+            .addOnFailureListener { e ->
+                val msg = e.message ?: ""
+                if (msg.contains("module", ignoreCase = true) || msg.contains("downloaded", ignoreCase = true)) {
+                    downloadBarcodeModuleAndRetry(sc)
+                } else {
+                    overlay = Overlay.Failed(null, getString(R.string.scan_failed, msg))
+                }
+            }
+    }
+
+    private fun downloadBarcodeModuleAndRetry(sc: com.google.mlkit.vision.codescanner.GmsBarcodeScanner) {
+        overlay = Overlay.Busy(R.string.busy_barcode_module)
+        val client = ModuleInstall.getClient(this)
+        val listener = object : InstallStatusListener {
+            override fun onInstallStatusUpdated(update: ModuleInstallStatusUpdate) {
+                when (update.installState) {
+                    ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> {
+                        client.unregisterListener(this)
+                        overlay = null
+                        sc.startScan()
+                            .addOnSuccessListener { b -> b.rawValue?.let(::lookupBarcode) }
+                            .addOnFailureListener { err -> overlay = Overlay.Failed(null, getString(R.string.scan_failed, err.message ?: "")) }
+                    }
+                    ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+                    ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> {
+                        client.unregisterListener(this)
+                        overlay = Overlay.Failed(null, getString(R.string.scan_failed, "Barcode module download failed. Check internet & Google Play Services."))
+                    }
+                }
+            }
+        }
+        val request = ModuleInstallRequest.newBuilder().addApi(sc).setListener(listener).build()
+        client.installModules(request)
+            .addOnSuccessListener { res ->
+                if (res.areModulesAlreadyInstalled()) {
+                    client.unregisterListener(listener)
+                    overlay = null
+                    sc.startScan()
+                        .addOnSuccessListener { b -> b.rawValue?.let(::lookupBarcode) }
+                        .addOnFailureListener { err -> overlay = Overlay.Failed(null, getString(R.string.scan_failed, err.message ?: "")) }
+                }
+            }
+            .addOnFailureListener { err ->
+                client.unregisterListener(listener)
+                overlay = Overlay.Failed(null, getString(R.string.scan_failed, err.message ?: ""))
+            }
     }
 
     /** Scan only to fill a field: a failure is a toast, so the form being edited stays. */

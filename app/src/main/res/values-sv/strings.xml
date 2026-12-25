@@ -375,4 +375,5 @@
     <string name="data_err_not_backup">Den här filen är inte en giltig säkerhetskopia.</string>
     <string name="data_err_too_new">Säkerhetskopian skapades av en nyare version av appen. Uppdatera appen och försök igen.</string>
     <string name="data_err_io">Kunde inte läsa eller skriva filen: %1$s</string>
+    <string name="busy_barcode_module">Laddar ner streckkodsläsare…</string>
 </resources>
