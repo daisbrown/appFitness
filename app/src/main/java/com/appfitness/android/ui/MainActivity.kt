@@ -500,7 +500,7 @@ class MainActivity : ComponentActivity() {
                     when (MainTab.entries[page]) {
                         MainTab.TODAY -> TodayScreen(this@MainActivity)
                         MainTab.FOOD -> TodayScreen(this@MainActivity)
-                        MainTab.WORKOUTS -> WorkoutsPlaceholderScreen(this@MainActivity)
+                        MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
                         MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
                         MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
                     }
