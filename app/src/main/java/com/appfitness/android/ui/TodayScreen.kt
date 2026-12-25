@@ -138,6 +138,7 @@ fun TodayScreen(a: MainActivity) {
             }
         }
         Summary(eaten, target)
+        WaterCard(a, lastWeight?.kg)
         FilledTonalButton(onClick = { addFood() }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Add, null)
             Spacer(Modifier.size(8.dp))
@@ -365,6 +366,51 @@ private fun PendingCard(a: MainActivity) {
                 ) {
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(status, style = MaterialTheme.typography.bodySmall, color = color)
+                }
+            }
+        }
+    }
+}
+
+/** Glowing water card with quick +250/+500 ml and Undo. */
+@Composable
+private fun WaterCard(a: MainActivity, weightKg: Double?) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val tracker = remember { FoodDb.get(ctx).tracker() }
+    val logs by remember(a.day) { tracker.water(a.day) }.collectAsState(emptyList())
+    val totalMl = logs.sumOf { it.ml }
+    val goalMl = a.prefs.waterGoalMl.takeIf { it > 0 } ?: com.appfitness.android.logic.Daily.waterGoalMl(weightKg ?: 70.0)
+    val frac = (totalMl.toFloat() / goalMl.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val animFrac by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = frac,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f),
+        label = "water",
+    )
+    val sv = java.util.Locale.getDefault().language == "sv"
+    Card(Modifier.fillMaxWidth().glow(Cyan)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.water), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text("$totalMl / $goalMl ml", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            }
+            LinearProgressIndicator(
+                progress = { animFrac },
+                modifier = Modifier.fillMaxWidth().height(10.dp),
+                color = Cyan,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 250)) }
+                }) { Text("+250 ml") }
+                OutlinedButton(onClick = {
+                    scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 500)) }
+                }) { Text("+500 ml") }
+                if (logs.isNotEmpty()) {
+                    TextButton(onClick = {
+                        scope.launch { tracker.deleteWater(logs.last()) }
+                    }) { Text(if (sv) "Ångra" else "Undo") }
                 }
             }
         }

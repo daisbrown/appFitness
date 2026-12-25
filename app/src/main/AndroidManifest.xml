@@ -3,6 +3,7 @@
 
     <!-- No CAMERA permission: photos come from the system camera app, barcodes from the Google scanner. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Walks and workouts written to Health Connect by other apps and watches. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
@@ -68,5 +69,9 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="barcode_ui" />
+
+        <receiver
+            android:name=".data.WaterAddReceiver"
+            android:exported="false" />
     </application>
 </manifest>
