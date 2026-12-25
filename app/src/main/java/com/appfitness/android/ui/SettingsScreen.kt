@@ -1180,6 +1180,19 @@ private fun ThemeSettings(a: MainActivity) {
             Text(if (sv) "Byt till nästa stil" else "Cycle next style")
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var quoteBusy by remember { mutableStateOf(false) }
+        var quoteStatus by remember { mutableStateOf<String?>(null) }
+        val songPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                a.whatsNewSongUri = uri.toString()
+                a.prefs.whatsNewSongUri = uri.toString()
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(if (sv) "Pixelkatt i appen" else "Pixel cat in app", style = MaterialTheme.typography.bodyMedium)
@@ -1213,6 +1226,123 @@ private fun ThemeSettings(a: MainActivity) {
                     a.prefs.bangchotSplash = it
                 },
             )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Skaka för kattstorm & jam" else "Shake for cat storm & meows", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Skaka mobilen så regnar katter ner över skärmen" else "Shake phone to rain cats with meows",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.shakeCats,
+                onCheckedChange = {
+                    a.shakeCats = it
+                    a.prefs.shakeCats = it
+                },
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Bangchots 3-timmars citat" else "Bangchot's 3-hour quotes", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Sarkastiska Marvin-citat från din katt var 3:e timme" else "Sassy Marvin-style cat quotes every 3 hours",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.marvinCatQuotes,
+                onCheckedChange = {
+                    a.marvinCatQuotes = it
+                    a.prefs.marvinCatQuotes = it
+                },
+            )
+        }
+        if (a.marvinCatQuotes && a.hasKey) {
+            OutlinedButton(
+                enabled = !quoteBusy,
+                onClick = {
+                    quoteBusy = true
+                    quoteStatus = null
+                    scope.launch {
+                        runCatching { com.appfitness.android.data.MarvinCatQuotes.generateBatch(ctx, sv) }
+                            .onSuccess { n ->
+                                a.marvinQuotesVersion++
+                                quoteStatus = if (sv) "Skapade $n nya kattcitat!" else "Generated $n fresh cat quotes!"
+                            }
+                            .onFailure { e ->
+                                quoteStatus = e.message
+                            }
+                        quoteBusy = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (quoteBusy) (if (sv) "Skapar 50 nya citat…" else "Generating 50 quotes…")
+                    else (if (sv) "Skapa 50 nya kattcitat (AI)" else "Generate 50 fresh quotes (AI)"),
+                )
+            }
+            quoteStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Jam på vilotimer" else "Rest timer meow alert", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Spela ett jam när vilan är klar på gymmet" else "Play a meow when gym rest finishes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.restTimerMeow,
+                onCheckedChange = {
+                    a.restTimerMeow = it
+                    a.prefs.restTimerMeow = it
+                },
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Musik i 'Nytt'-eftertexter" else "What's New credits music", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (a.whatsNewSongUri != null) (if (sv) "Egen vald låt" else "Custom song selected")
+                    else (if (sv) "Inbyggd sci-fi-låt" else "Built-in sci-fi soundtrack"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.whatsNewMusic,
+                onCheckedChange = {
+                    a.whatsNewMusic = it
+                    a.prefs.whatsNewMusic = it
+                },
+            )
+        }
+        if (a.whatsNewMusic) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { songPicker.launch(arrayOf("audio/*")) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (sv) "Välj egen låt" else "Pick own song", maxLines = 1)
+                }
+                if (a.whatsNewSongUri != null) {
+                    OutlinedButton(
+                        onClick = {
+                            a.whatsNewSongUri = null
+                            a.prefs.whatsNewSongUri = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (sv) "Inbyggd sci-fi" else "Built-in sci-fi", maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
@@ -1506,13 +1636,19 @@ private fun SupportSettings(a: MainActivity) {
     var checking by remember { mutableStateOf(false) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
 
-    // 1. App Updates card
-    SettingsCard(if (sv) "Uppdateringar" else "App Updates") {
+    // 1. App Updates & About / What's New card
+    SettingsCard(if (sv) "Om & Uppdateringar" else "About & Updates") {
         Text(
-            if (sv) "Installerad version: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-            else "Installed version: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            if (sv) "appFitness v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            else "appFitness v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.bodyMedium,
         )
+        OutlinedButton(
+            onClick = { a.showWhatsNew = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (sv) "🎬 Vad är nytt (Marvins eftertexter)" else "🎬 What's New (Marvin's Credits)")
+        }
         val upd = a.updateInfo
         if (upd != null && upd.isNewer) {
             Text(

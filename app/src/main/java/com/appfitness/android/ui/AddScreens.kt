@@ -527,8 +527,22 @@ private fun ItemEditor(item: ReviewItem, guess: (ReviewItem) -> CookedValue?, re
                     onChange(item.withCooked(parseNumber(t)))
                 },
             )
-            if (item.confidence == Confidence.LOW) {
-                Text(stringResource(R.string.low_confidence), style = MaterialTheme.typography.bodySmall, color = CalColors.Warn)
+            item.confidence?.let { conf ->
+                val sv = java.util.Locale.getDefault().language == "sv"
+                val (badgeText, badgeColor) = when (conf) {
+                    Confidence.HIGH -> (if (sv) "AI-säkerhet: Hög (~90%)" else "AI confidence: High (~90%)") to CalColors.Carbs
+                    Confidence.MEDIUM -> (if (sv) "AI-säkerhet: Medel (~70%)" else "AI confidence: Medium (~70%)") to CalColors.Warn
+                    Confidence.LOW -> (if (sv) "AI-säkerhet: Låg (~40%) — dubbelkolla gärna" else "AI confidence: Low (~40%) — worth checking") to CalColors.Over
+                }
+                Text(
+                    badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = badgeColor,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                        .background(badgeColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
     }

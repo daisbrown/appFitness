@@ -85,6 +85,7 @@ import com.appfitness.android.data.Entry
 import com.appfitness.android.data.WeightMark
 import com.appfitness.android.data.DayTarget
 import com.appfitness.android.data.FoodDb
+import com.appfitness.android.data.MarvinCatQuotes
 import com.appfitness.android.data.Meal
 import com.appfitness.android.data.OffApi
 import com.appfitness.android.data.Pending
@@ -243,9 +244,23 @@ class MainActivity : ComponentActivity() {
     var themeStyle by mutableStateOf(AppThemeStyle.PASTEL_GLOW)
     var catEasterEgg by mutableStateOf(true)
     var bangchotSplash by mutableStateOf(true)
+    var shakeCats by mutableStateOf(true)
+    var whatsNewMusic by mutableStateOf(true)
+    var whatsNewSongUri by mutableStateOf<String?>(null)
+    var whatsNewSeenVersion by mutableStateOf("")
+    var marvinCatQuotes by mutableStateOf(true)
+    var marvinQuotesVersion by mutableIntStateOf(0)
+    var restTimerMeow by mutableStateOf(true)
+    var showWhatsNew by mutableStateOf(false)
+    var catStormBurst by mutableIntStateOf(0)
     var languageChosen by mutableStateOf(false)
     var showSplash by mutableStateOf(true)
     var updateInfo by mutableStateOf<UpdateInfo?>(null)
+    private var meowPlayer: MeowPlayer? = null
+
+    fun playMeow() {
+        runCatching { meowPlayer?.play() }
+    }
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
     /** Bumped on any profile or goal change so screens recalculate the target. */
@@ -418,6 +433,13 @@ class MainActivity : ComponentActivity() {
         themeStyle = AppThemeStyle.byKey(prefs.themeStyle)
         catEasterEgg = prefs.catEasterEgg
         bangchotSplash = prefs.bangchotSplash
+        shakeCats = prefs.shakeCats
+        whatsNewMusic = prefs.whatsNewMusic
+        whatsNewSongUri = prefs.whatsNewSongUri
+        whatsNewSeenVersion = prefs.whatsNewSeenVersion
+        marvinCatQuotes = prefs.marvinCatQuotes
+        restTimerMeow = prefs.restTimerMeow
+        meowPlayer = MeowPlayer(this)
         languageChosen = prefs.languageChosen
         showSplash = bangchotSplash && savedInstanceState == null
         // A language change recreates the activity: keep the same day and settings page.
@@ -425,9 +447,13 @@ class MainActivity : ComponentActivity() {
             day = savedInstanceState.getLong(STATE_DAY, day)
             settingsPage = savedInstanceState.getString(STATE_SETTINGS_PAGE)?.let { n -> SettingsPage.entries.firstOrNull { it.name == n } }
         }
-        // Silently check for app updates at most once every 12 hours.
+        // Silently check for app updates at most once every 12 hours & refresh weekly Marvin cat quotes if key exists.
         lifecycleScope.launch {
             AppUpdater.checkIfDue(prefs)?.takeIf { it.isNewer }?.let { updateInfo = it }
+            if (prefs.marvinCatQuotes) {
+                MarvinCatQuotes.refreshWeeklyIfDue(this@MainActivity, Locale.getDefault().language == "sv")
+                marvinQuotesVersion++
+            }
         }
         // Proactively ask Google Play Services to download the Barcode UI module on sideloaded APKs.
         runCatching {
@@ -472,6 +498,12 @@ class MainActivity : ComponentActivity() {
             }
             AppTheme(dark, style = themeStyle) { Surface(Modifier.fillMaxSize()) { Root() } }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        meowPlayer?.release()
+        meowPlayer = null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -545,6 +577,13 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (showWhatsNew) {
+            WhatsNewOverlay(a = this@MainActivity, onClose = { showWhatsNew = false })
+            return
+        }
+        ShakeDetectorEffect(enabled = shakeCats) {
+            catStormBurst++
+        }
         val pager = rememberPagerState { MainTab.entries.size }
         val scope = rememberCoroutineScope()
         LaunchedEffect(tabRequest) {
@@ -553,60 +592,67 @@ class MainActivity : ComponentActivity() {
                 tabRequest = -1
             }
         }
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val o = overlay
-                if (o != null) {
-                    BackHandler { closeOverlay() }
-                    Column(Modifier.fillMaxSize().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
-                } else {
-                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                        Column(Modifier.fillMaxSize().padding(16.dp)) {
-                            when (MainTab.entries[page]) {
-                                MainTab.TODAY -> TodayScreen(this@MainActivity)
-                                MainTab.FOOD -> FoodScreen(this@MainActivity)
-                                MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
-                                MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
-                                MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    val o = overlay
+                    if (o != null) {
+                        BackHandler { closeOverlay() }
+                        Column(Modifier.fillMaxSize().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
+                    } else {
+                        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                                when (MainTab.entries[page]) {
+                                    MainTab.TODAY -> TodayScreen(this@MainActivity)
+                                    MainTab.FOOD -> FoodScreen(this@MainActivity)
+                                    MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
+                                    MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
+                                    MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+                                }
                             }
                         }
                     }
-                }
-                BottomCatEasterEgg(
-                    triggerKey = pager.currentPage,
-                    enabled = catEasterEgg && overlay == null,
-                    modifier = Modifier.align(Alignment.BottomStart),
-                )
-            }
-            val tabs = listOf(
-                Triple(MainTab.TODAY, R.string.tab_today, Icons.Filled.Home),
-                Triple(MainTab.FOOD, R.string.tab_food, Icons.Filled.Star),
-                Triple(MainTab.WORKOUTS, R.string.tab_workouts, Icons.Filled.PlayArrow),
-                Triple(MainTab.PROGRESS, R.string.tab_progress, Icons.Filled.DateRange),
-                Triple(MainTab.SETTINGS, R.string.tab_settings, Icons.Filled.Settings),
-            )
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                tabs.forEach { (tab, title, icon) ->
-                    val selected = overlay == null && pager.currentPage == tab.ordinal
-                    val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess || updateInfo != null)
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (overlay != null) {
-                                work?.cancel()
-                                overlay = null
-                            }
-                            if (tab == MainTab.SETTINGS) settingsPage = null
-                            scope.launch { pager.animateScrollToPage(tab.ordinal) }
-                        },
-                        icon = {
-                            if (showDot) BadgedBox(badge = { Badge() }) { Icon(icon, stringResource(title)) }
-                            else Icon(icon, stringResource(title))
-                        },
-                        label = { OneLineText(stringResource(title)) },
+                    BottomCatEasterEgg(
+                        triggerKey = pager.currentPage,
+                        enabled = catEasterEgg && overlay == null,
+                        modifier = Modifier.align(Alignment.BottomStart),
                     )
                 }
+                val tabs = listOf(
+                    Triple(MainTab.TODAY, R.string.tab_today, Icons.Filled.Home),
+                    Triple(MainTab.FOOD, R.string.tab_food, Icons.Filled.Star),
+                    Triple(MainTab.WORKOUTS, R.string.tab_workouts, Icons.Filled.PlayArrow),
+                    Triple(MainTab.PROGRESS, R.string.tab_progress, Icons.Filled.DateRange),
+                    Triple(MainTab.SETTINGS, R.string.tab_settings, Icons.Filled.Settings),
+                )
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    tabs.forEach { (tab, title, icon) ->
+                        val selected = overlay == null && pager.currentPage == tab.ordinal
+                        val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess || updateInfo != null)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (overlay != null) {
+                                    work?.cancel()
+                                    overlay = null
+                                }
+                                if (tab == MainTab.SETTINGS) settingsPage = null
+                                scope.launch { pager.animateScrollToPage(tab.ordinal) }
+                            },
+                            icon = {
+                                if (showDot) BadgedBox(badge = { Badge() }) { Icon(icon, stringResource(title)) }
+                                else Icon(icon, stringResource(title))
+                            },
+                            label = { OneLineText(stringResource(title)) },
+                        )
+                    }
+                }
             }
+            CatStormOverlay(
+                burstId = catStormBurst,
+                onMeow = { playMeow() },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 

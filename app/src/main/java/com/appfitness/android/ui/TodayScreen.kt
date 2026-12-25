@@ -1,5 +1,6 @@
 package com.appfitness.android.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,14 +62,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import com.appfitness.android.R
+import com.appfitness.android.ai.Photo
 import com.appfitness.android.data.Entry
 import com.appfitness.android.data.FoodDb
+import com.appfitness.android.data.MarvinCatQuotes
 import com.appfitness.android.data.Meal
 import com.appfitness.android.data.Pending
 import com.appfitness.android.data.Source
 import com.appfitness.android.logic.ActivitySource
 import com.appfitness.android.logic.Burn
+import com.appfitness.android.logic.Keys
 import java.time.Instant
 import java.time.ZoneId
 import com.appfitness.android.data.WeightMark
@@ -89,9 +95,26 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(a: MainActivity) {
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val dao = remember { FoodDb.get(ctx).dao() }
+    val sv = java.util.Locale.getDefault().language == "sv"
     val entries by remember(a.day) { dao.entries(a.day) }.collectAsState(emptyList())
+    val yesterdayEntries by remember(a.day) { dao.entries(a.day - 1) }.collectAsState(emptyList())
+    val dishPhotos by remember { dao.dishPhotos() }.collectAsState(emptyList())
+    val photoMap = remember(dishPhotos) { dishPhotos.associate { it.id to it.jpeg } }
     val lastWeight by remember { dao.lastWeight() }.collectAsState(null)
+    val streak = remember(a.trendData, entries, a.day) {
+        val today = LocalDate.now().toEpochDay()
+        val loggedDays = a.trendData.intake.filterValues { it > 0.0 }.keys.toMutableSet()
+        if (entries.isNotEmpty() && a.day == today) loggedDays.add(today)
+        var d = if (today in loggedDays) today else today - 1
+        var count = 0
+        while (d in loggedDays) {
+            count++
+            d--
+        }
+        count
+    }
     val current = remember(lastWeight, a.profileVersion, a.activityData, a.trendData) { a.target(lastWeight?.kg) }
     // A past day keeps the kcal target it had; the rest (protein, limits) is today's.
     val saved by remember { dao.dayTargets() }.collectAsState(emptyList())
@@ -112,7 +135,11 @@ fun TodayScreen(a: MainActivity) {
     }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DayHeader(a)
+        DayHeader(a, streak = streak)
+        if (a.marvinCatQuotes) {
+            val quote = remember(a.marvinQuotesVersion, sv) { MarvinCatQuotes.currentQuote(ctx, sv) }
+            MarvinCatQuoteCard(quote = quote, onMeow = { a.playMeow() })
+        }
         if (!a.prefs.disclaimerAccepted) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,10 +175,41 @@ fun TodayScreen(a: MainActivity) {
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.add_food))
         }
+        val repeatableMeals = remember(entries, yesterdayEntries) {
+            Meal.entries.filter { m ->
+                entries.none { Meal.byKey(it.meal) == m } && yesterdayEntries.any { Meal.byKey(it.meal) == m }
+            }
+        }
+        if (repeatableMeals.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeatableMeals.take(2).forEach { m ->
+                    val mealName = stringResource(m.label)
+                    OutlinedButton(
+                        onClick = {
+                            val toCopy = yesterdayEntries.filter { Meal.byKey(it.meal) == m }
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                dao.insert(toCopy.map { old -> old.copy(id = 0, day = a.day, ts = now) })
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            if (sv) "↻ Igår: $mealName" else "↻ Yesterday: $mealName",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
         PendingCard(a)
         Meal.entries.forEach { meal ->
             val list = entries.filter { Meal.byKey(it.meal) == meal }
-            if (list.isNotEmpty()) MealCard(a, meal, list)
+            if (list.isNotEmpty()) MealCard(a, meal, list, photoMap)
         }
         if (entries.isEmpty()) {
             Text(
@@ -185,34 +243,64 @@ fun TodayScreen(a: MainActivity) {
 
 /** Date with arrows: yesterday's dinner can be added later. No going past today. */
 @Composable
-private fun DayHeader(a: MainActivity) {
+private fun DayHeader(a: MainActivity, streak: Int = 0) {
     val today = LocalDate.now().toEpochDay()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { a.day-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.day_prev)) }
+    val sv = java.util.Locale.getDefault().language == "sv"
+    val hasUnreadNews = a.whatsNewSeenVersion != WhatsNewData.CURRENT_VERSION
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        IconButton(onClick = { a.day-- }, modifier = Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.day_prev)) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (a.day == today) {
-                Text(dayTitle(a.day), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(dayTitle(a.day), style = MaterialTheme.typography.titleMedium)
+                    if (streak >= 1) {
+                        Text(
+                            "🔥$streak",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
             } else {
                 // Not today: a bright badge, otherwise food quietly lands on the old day.
                 // Tapping it goes back to today.
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(CalColors.Warn)
-                        .clickable { a.day = today }.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        .clickable { a.day = today }.padding(start = 12.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(dayTitle(a.day), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black)
-                    Spacer(Modifier.size(8.dp))
-                    Icon(Icons.Filled.Refresh, stringResource(R.string.back_to_today), tint = Color.Black, modifier = Modifier.size(20.dp))
+                    Text(dayTitle(a.day), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Spacer(Modifier.size(6.dp))
+                    Icon(Icons.Filled.Refresh, stringResource(R.string.back_to_today), tint = Color.Black, modifier = Modifier.size(16.dp))
                 }
             }
         }
-        IconButton(onClick = { a.day++ }, enabled = a.day < today) {
+        IconButton(onClick = { a.day++ }, enabled = a.day < today, modifier = Modifier.size(36.dp)) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next))
+        }
+        // What's new button with unread dot (matching WHATS-NEW-CLONE-SPEC.md)
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable { a.showWhatsNew = true }
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(if (sv) "Nytt" else "New", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                if (hasUnreadNews) {
+                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(Color(0xFFFF3B6B)))
+                }
+            }
         }
         val curStyle = LocalAppThemeStyle.current
         Box(
             Modifier
-                .size(28.dp)
+                .size(26.dp)
                 .clip(RoundedCornerShape(50))
                 .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(curStyle.glowSecondary, curStyle.glowPrimary)))
                 .glow(curStyle.glowPrimary, radius = 14.dp, secondary = curStyle.glowSecondary)
@@ -347,7 +435,7 @@ private fun MacroBar(
 }
 
 @Composable
-internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
+internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>, photoMap: Map<String, ByteArray> = emptyMap()) {
     val sum = list.map { it.nutrients }.sum()
     val hue = CalColors.meal(meal)
     // A light tint of the meal hue: the cards stop merging into one block.
@@ -365,12 +453,23 @@ internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
             }
             list.forEachIndexed { i, e ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val thumbBytes = photoMap[Keys.dish(e.name)]
+                val thumbBmp = remember(thumbBytes) { thumbBytes?.let { Photo.thumbnail(it) } }
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         a.overlay = Overlay.Review(listOf(ReviewItem(e.toDraft())), Source.byKey(e.source), editing = e)
                     }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (thumbBmp != null) {
+                        Image(
+                            bitmap = thumbBmp.asImageBitmap(),
+                            contentDescription = e.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -449,24 +548,43 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
     )
     val sv = java.util.Locale.getDefault().language == "sv"
     val appStyle = LocalAppThemeStyle.current
+    val goalReached = totalMl >= goalMl && goalMl > 0
     Card(Modifier.fillMaxWidth().glow(appStyle.glowSecondary, secondary = appStyle.glowPrimary)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.water), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (goalReached) {
+                    Text(
+                        if (sv) "✨ Mål nått!" else "✨ Goal!",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CalColors.Carbs,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
                 Text("$totalMl / $goalMl ml", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
             }
             LinearProgressIndicator(
                 progress = { animFrac },
                 modifier = Modifier.fillMaxWidth().height(10.dp),
-                color = appStyle.glowSecondary,
+                color = if (goalReached) CalColors.Carbs else appStyle.glowSecondary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
+                    val crossing = totalMl < goalMl && totalMl + 250 >= goalMl
                     scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 250)) }
+                    if (crossing) {
+                        a.playMeow()
+                        android.widget.Toast.makeText(ctx, if (sv) "🎉 Vattenmålet nått!" else "🎉 Daily water goal reached!", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("+250 ml") }
                 OutlinedButton(onClick = {
+                    val crossing = totalMl < goalMl && totalMl + 500 >= goalMl
                     scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 500)) }
+                    if (crossing) {
+                        a.playMeow()
+                        android.widget.Toast.makeText(ctx, if (sv) "🎉 Vattenmålet nått!" else "🎉 Daily water goal reached!", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("+500 ml") }
                 if (logs.isNotEmpty()) {
                     TextButton(onClick = {

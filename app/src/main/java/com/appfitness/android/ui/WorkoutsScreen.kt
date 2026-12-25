@@ -1,6 +1,14 @@
 package com.appfitness.android.ui
 
 import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
@@ -40,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +63,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.appfitness.android.data.CustomMachine
+import com.appfitness.android.data.CustomMachines
 import com.appfitness.android.data.FoodDb
 import com.appfitness.android.data.UserMachine
 import com.appfitness.android.data.WorkoutLog
@@ -60,9 +72,11 @@ import com.appfitness.android.logic.Gait
 import com.appfitness.android.logic.Intensity
 import com.appfitness.android.logic.Workout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.File
 import java.util.Locale
 
 data class MachineItem(
@@ -76,10 +90,13 @@ data class MachineItem(
     val images: List<String>,
     val instructionsEn: List<String>,
     val tipsEn: List<String>,
+    val isCustom: Boolean = false,
 ) {
     val isTreadmill: Boolean get() = id in setOf("walking", "incline-treadmill-walk", "treadmill-running") || equipment == "treadmill"
 
     fun displayName(sv: Boolean): String = if (sv && !nameSv.isNullOrBlank()) nameSv else nameEn
+
+    fun imageModel(img: String): Any = if (img.startsWith("/")) File(img) else "file:///android_asset/exercises/img/$img"
 }
 
 @Volatile private var cachedCatalog: List<MachineItem>? = null
@@ -144,7 +161,30 @@ fun WorkoutsScreen(a: MainActivity) {
     val useUs = a.prefs.units == "us"
 
     var catalog by remember { mutableStateOf<List<MachineItem>>(cachedCatalog.orEmpty()) }
-    LaunchedEffect(Unit) { if (catalog.isEmpty()) catalog = loadCatalog(ctx) }
+    var customList by remember { mutableStateOf<List<CustomMachine>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if (catalog.isEmpty()) catalog = loadCatalog(ctx)
+        customList = CustomMachines.load(ctx)
+    }
+
+    val allMachines = remember(catalog, customList) {
+        val customItems = customList.map { c ->
+            MachineItem(
+                id = c.id,
+                nameEn = c.name,
+                nameSv = c.name,
+                category = c.category,
+                bodyPart = c.bodyPart,
+                equipment = null,
+                met = if (c.category == "cardio") 6.0 else 5.5,
+                images = listOfNotNull(c.photoPath),
+                instructionsEn = emptyList(),
+                tipsEn = emptyList(),
+                isCustom = true,
+            )
+        }
+        customItems + catalog
+    }
 
     val userMachines by tracker.machines().collectAsState(emptyList())
     val machineMap = remember(userMachines) { userMachines.associateBy { it.exerciseId } }
@@ -155,13 +195,14 @@ fun WorkoutsScreen(a: MainActivity) {
     var filter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<MachineItem?>(null) }
     var editingLog by remember { mutableStateOf<WorkoutLog?>(null) }
+    var showAddMachine by remember { mutableStateOf(false) }
 
-    val filtered = remember(catalog, query, filter, machineMap, sv) {
+    val filtered = remember(allMachines, query, filter, machineMap, sv) {
         val q = query.trim().lowercase()
-        catalog.filter { m ->
+        allMachines.filter { m ->
             m.matchesFilter(filter) && (q.isEmpty() || m.nameEn.lowercase().contains(q) || (m.nameSv?.lowercase()?.contains(q) == true))
         }.sortedWith(
-            compareByDescending<MachineItem> { machineMap[it.id]?.bookmarked == true }
+            compareByDescending<MachineItem> { it.isCustom || machineMap[it.id]?.bookmarked == true }
                 .thenBy { it.displayName(sv) }
         )
     }
@@ -174,7 +215,15 @@ fun WorkoutsScreen(a: MainActivity) {
     ) {
         item(span = { GridItemSpan(2) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (sv) "Träning & Maskiner" else "Workouts & Machines", style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (sv) "Träning & Maskiner" else "Workouts & Machines", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { showAddMachine = true }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (sv) "Lägg till" else "Add", maxLines = 1)
+                    }
+                }
+                RestTimerCard(sv = sv, meowOn = a.restTimerMeow, onMeow = { a.playMeow() })
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -204,7 +253,7 @@ fun WorkoutsScreen(a: MainActivity) {
                         )
                         todayLogs.forEach { w ->
                             val openEdit = {
-                                val matched = catalog.firstOrNull { it.id == w.exerciseId } ?: MachineItem(
+                                val matched = allMachines.firstOrNull { it.id == w.exerciseId } ?: MachineItem(
                                     id = w.exerciseId,
                                     nameEn = w.name,
                                     nameSv = w.name,
@@ -261,7 +310,7 @@ fun WorkoutsScreen(a: MainActivity) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     m.images.firstOrNull()?.let { img ->
                         AsyncImage(
-                            model = "file:///android_asset/exercises/img/$img",
+                            model = m.imageModel(img),
                             contentDescription = m.displayName(sv),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)),
@@ -316,8 +365,167 @@ fun WorkoutsScreen(a: MainActivity) {
                 editingLog = null
                 selected = null
             },
+            onDeleteCustom = if (m.isCustom) {
+                {
+                    scope.launch {
+                        customList = CustomMachines.delete(ctx, m.id)
+                        editingLog = null
+                        selected = null
+                    }
+                }
+            } else null,
         )
     }
+
+    if (showAddMachine) {
+        AddCustomMachineDialog(
+            sv = sv,
+            onSave = { name, bodyPart, note, photoUri ->
+                scope.launch {
+                    val created = CustomMachines.add(ctx, name, bodyPart, photoUri)
+                    tracker.putMachine(UserMachine(created.id, true, note.ifBlank { null }, System.currentTimeMillis()))
+                    customList = CustomMachines.load(ctx)
+                    showAddMachine = false
+                }
+            },
+            onDismiss = { showAddMachine = false },
+        )
+    }
+}
+
+@Composable
+private fun RestTimerCard(sv: Boolean, meowOn: Boolean, onMeow: () -> Unit) {
+    val ctx = LocalContext.current
+    var remainingSec by remember { mutableIntStateOf(0) }
+    var running by remember { mutableStateOf(false) }
+
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (running && remainingSec > 0) {
+            delay(1000L)
+            remainingSec -= 1
+        }
+        if (running && remainingSec == 0) {
+            running = false
+            if (meowOn) onMeow()
+            runCatching {
+                val vib = if (Build.VERSION.SDK_INT >= 31) {
+                    ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                vib?.vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                if (remainingSec > 0) {
+                    val m = remainingSec / 60
+                    val s = remainingSec % 60
+                    String.format(Locale.US, "⏱ %d:%02d", m, s)
+                } else {
+                    if (sv) "⏱ Vila:" else "⏱ Rest:"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = if (remainingSec > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            listOf(60 to "60s", 90 to "90s", 120 to "2m").forEach { (sec, label) ->
+                FilterChip(
+                    selected = running && remainingSec in (sec - 5)..sec,
+                    onClick = {
+                        remainingSec = sec
+                        running = true
+                    },
+                    label = { Text(label, maxLines = 1) },
+                )
+            }
+            if (remainingSec > 0) {
+                TextButton(onClick = { running = false; remainingSec = 0 }) {
+                    Text(if (sv) "Stopp" else "Stop", maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddCustomMachineDialog(
+    sv: Boolean,
+    onSave: (name: String, bodyPart: String, note: String, photoUri: Uri?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var bodyPart by remember { mutableStateOf("chest") }
+    var note by remember { mutableStateOf("") }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photoUri = uri
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (sv) "Lägg till egen maskin" else "Add custom machine") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(if (sv) "Maskinens namn" else "Machine name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BODY_FILTERS.drop(1).forEach { (key, labels) ->
+                        FilterChip(
+                            selected = bodyPart == key,
+                            onClick = { bodyPart = key },
+                            label = { Text(if (sv) labels.second else labels.first, maxLines = 1) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(if (sv) "Anteckning (säte/vikt)" else "Note (seat/pin)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (photoUri == null) (if (sv) "Välj bild från mobilen" else "Pick photo from phone")
+                        else (if (sv) "Bild vald ✓ (byt)" else "Photo picked ✓ (change)"),
+                    )
+                }
+                photoUri?.let { uri ->
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = name.isNotBlank(), onClick = { onSave(name, bodyPart, note, photoUri) }) {
+                Text(if (sv) "Spara" else "Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(if (sv) "Avbryt" else "Cancel") }
+        },
+    )
 }
 
 @Composable
@@ -332,6 +540,7 @@ private fun MachineDetailDialog(
     onToggleBookmark: (Boolean, String) -> Unit,
     onLog: (WorkoutLog) -> Unit,
     onDismiss: () -> Unit,
+    onDeleteCustom: (() -> Unit)? = null,
 ) {
     val isCardio = machine.category == "cardio" || machine.isTreadmill
     val defaultMin = if (isCardio) 30 else 10
@@ -399,7 +608,7 @@ private fun MachineDetailDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     machine.images.forEach { img ->
                         AsyncImage(
-                            model = "file:///android_asset/exercises/img/$img",
+                            model = machine.imageModel(img),
                             contentDescription = machine.nameEn,
                             modifier = Modifier.size(110.dp).clip(RoundedCornerShape(10.dp)),
                         )
@@ -518,7 +727,14 @@ private fun MachineDetailDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(if (sv) "Stäng" else "Close") }
+            Row {
+                if (onDeleteCustom != null) {
+                    TextButton(onClick = onDeleteCustom) {
+                        Text(if (sv) "Ta bort" else "Delete", color = CalColors.Over)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text(if (sv) "Stäng" else "Close") }
+            }
         },
     )
 }

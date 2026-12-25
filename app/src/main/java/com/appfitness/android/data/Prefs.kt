@@ -186,6 +186,36 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("bangchot_splash", true)
         set(v) = sp.edit().putBoolean("bangchot_splash", v).apply()
 
+    /** Shake phone to rain pixel cats & play meows (on by default). */
+    var shakeCats: Boolean
+        get() = sp.getBoolean("shake_cats", true)
+        set(v) = sp.edit().putBoolean("shake_cats", v).apply()
+
+    /** Play background credits music on the What's New screen (on by default). */
+    var whatsNewMusic: Boolean
+        get() = sp.getBoolean("whats_new_music", true)
+        set(v) = sp.edit().putBoolean("whats_new_music", v).apply()
+
+    /** Optional user-picked audio content URI for What's New credits music; null = built-in sci-fi track. */
+    var whatsNewSongUri: String?
+        get() = sp.getString("whats_new_song_uri", null)
+        set(v) = sp.edit().apply { if (v == null) remove("whats_new_song_uri") else putString("whats_new_song_uri", v) }.apply()
+
+    /** Last What's New release version opened by the user (controls the unread dot). */
+    var whatsNewSeenVersion: String
+        get() = sp.getString("whats_new_seen_version", "") ?: ""
+        set(v) = sp.edit().putString("whats_new_seen_version", v).apply()
+
+    /** Bangchot's 3-hour Marvin-style walking cat quote (on by default). */
+    var marvinCatQuotes: Boolean
+        get() = sp.getBoolean("marvin_cat_quotes", true)
+        set(v) = sp.edit().putBoolean("marvin_cat_quotes", v).apply()
+
+    /** Play a meow when the gym rest timer finishes (on by default). */
+    var restTimerMeow: Boolean
+        get() = sp.getBoolean("rest_timer_meow", true)
+        set(v) = sp.edit().putBoolean("rest_timer_meow", v).apply()
+
     /** Epoch millis of the last automatic app update check. */
     var lastUpdateCheckMs: Long
         get() = sp.getLong("last_update_check_ms", 0L)
