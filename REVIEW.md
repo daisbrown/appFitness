@@ -13,7 +13,7 @@ Date: 24 December 2026. Reviews `SPEC.md` against the reference code.
 
 Clone both into `_refs/` (ignored by Git). Paths below are relative to `app/src/main/java/com/calorie/app/`.
 
-Not verified: nothing was built or run. No Gemini request was sent. The Android SDK is not installed on the Mac.
+Not verified: no Gemini request was sent. The review was written before the Android SDK was installed. See `SETUP.md` for what has been built since.
 
 ## Verdict
 

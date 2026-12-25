@@ -64,7 +64,7 @@ object AiRunner {
             )
             req.jpeg?.let { AiQueue.jpegFile(app, id).apply { parentFile?.mkdirs() }.writeBytes(it) }
             try {
-                val a = AiQueue.ask(app, keys, req)
+                val a = ask(app, keys, req).await()
                 if (a.result.items.isEmpty()) AiQueue.delete(app, id) else dao.pendingReady(id, a.json, null)
                 Tracked(id, a, null)
             } catch (e: AiException) {

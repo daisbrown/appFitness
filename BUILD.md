@@ -7,7 +7,8 @@
 1. Do one step at a time, in order. Do not skip. Do not combine.
 2. Read a file before you change it.
 3. After each step, run the step's check. Commit only when it passes. Use the step's commit message.
-4. If a check fails two times, **stop**. Report the command, the error, and what you tried.
+4. After each commit, run `git push`. Work in this existing checkout. Do not clone the project again, because the checkout holds the Git identity to use.
+4a. If a check fails two times, **stop**. Report the command, the error, and what you tried.
 5. Never delete or weaken a test to make it pass. The steps say which tests to delete.
 6. Do not upgrade Gradle, AGP, Kotlin, Compose, Room, or any library.
 7. Add no dependency except `io.coil-kt.coil3:coil-compose:3.3.0` (step 10).
@@ -18,7 +19,7 @@
 
 **Line numbers** refer to `calorie` commit `014e0de`. They move after your first edit, so search for the quoted text.
 
-**Snippets.** `snippets/` holds code that compiled and passed its tests against that commit, after the package rename. Copy the files. Do not retype them. Text in this guide marked *(sketch)* has not been compiled.
+**Snippets.** `snippets/` holds code that compiled against that commit, after the package rename. Only the math in `Daily`, `Workout` and `InFlight` has unit tests. Copy the files. Do not retype them. Text in this guide marked *(sketch)* has not been compiled.
 
 ## Commands
 
@@ -40,9 +41,9 @@ It must print `BUILD SUCCESSFUL`. The unchanged base runs 155 tests with 0 faile
 ## Step 1 — Copy the base app
 
 ```bash
-git clone https://github.com/alexandrslesarenko/calorie.git _refs/calorie
+[ -d _refs/calorie ] || git clone https://github.com/alexandrslesarenko/calorie.git _refs/calorie
 git -C _refs/calorie checkout 014e0de4055248684d3e2c24529f0ca2c8697182
-git clone https://github.com/RepDB/exercise-dataset.git _refs/exercise-dataset
+[ -d _refs/exercise-dataset ] || git clone https://github.com/RepDB/exercise-dataset.git _refs/exercise-dataset
 git -C _refs/exercise-dataset checkout 240f80216db18050f19d9cd8402ca126476d2b96
 rsync -a --exclude .git --exclude .gitignore --exclude 'README*' _refs/calorie/ ./
 cat _refs/calorie/.gitignore >> .gitignore
@@ -112,7 +113,17 @@ In `app/build.gradle.kts` remove:
 8. `J/ui/AddScreens.kt` lines 165, 686, 687: use `SettingsPage.AI`.
 9. `app/build.gradle.kts`: remove `com.anthropic:anthropic-java` and the Jackson `packaging { }` block. Keep `okhttp`.
 10. `app/proguard-rules.pro`: delete all lines. None apply now.
-11. `T/logic/RecognizersTest.kt`: there is one recognizer, so replace the order and skip tests with these two: `order(DEFAULT){true} == [GEMINI_LITE]` and `order(DEFAULT){false}` is empty. Keep `storedKeysReadBack` with `byKey(null)` and `byKey("sonnet-9")`. Keep `fallbackSurvivesTheDetailColumn` with `GEMINI_LITE` twice, and drop the last assert line.
+11. `T/logic/RecognizersTest.kt`. There is one recognizer now. Make exactly these changes:
+
+| Test | Change |
+|---|---|
+| `chosenFirstThenTheRestInListOrder` | assert `order(DEFAULT){true} == [GEMINI_LITE]` |
+| `providersWithoutKeySkipped` | assert `order(DEFAULT){false}` is empty |
+| `storedKeysReadBack` | keep the loop, `byKey(null)` and `byKey("sonnet-9")`; drop `haiku-4-5` |
+| `goneMovesToTheNextAndSaysWho` | delete: there is no second recognizer |
+| `otherFailureEndsTheRound` | `all = listOf(GEMINI_LITE)`, throw `Busy`, expect `asked == [GEMINI_LITE]` |
+| `allGoneThrowsTheFirst` | use `all`, expect `GEMINI_LITE` |
+| `fallbackSurvivesTheDetailColumn` | use `GEMINI_LITE` twice, drop the last assert |
 12. Replace "Claude" in comments, string values, and string names with "AI" or "Gemini". Fix `res/xml/backup_rules.xml` comments.
 
 **Done:** CHECK passes and this prints nothing:
@@ -128,7 +139,7 @@ mkdir -p app/src/main/java/com/appfitness app/src/test/java/com/appfitness
 mv app/src/main/java/com/calorie/app app/src/main/java/com/appfitness/android
 mv app/src/test/java/com/calorie/app app/src/test/java/com/appfitness/android
 rm -rf app/src/main/java/com/calorie app/src/test/java/com/calorie
-grep -rl "com\.calorie\.app" app | xargs sed -i '' 's/com\.calorie\.app/com.appfitness.android/g'
+grep -rl "com\.calorie\.app" app/src app/build.gradle.kts app/proguard-rules.pro | xargs sed -i '' 's/com\.calorie\.app/com.appfitness.android/g'
 ```
 Then:
 - `settings.gradle.kts`: `rootProject.name = "appFitness"`.
@@ -166,8 +177,11 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         CoroutineScope(Dispatchers.IO).launch {
-            FoodDb.get(this@App).dao().failStaleSending()
-            AiRunner.ready.complete(Unit)
+            try {
+                FoodDb.get(this@App).dao().failStaleSending()
+            } finally {
+                AiRunner.ready.complete(Unit)
+            }
         }
     }
 }
@@ -193,7 +207,7 @@ throw AiException(if (neverSent) AiFailure.NETWORK else AiFailure.NO_ANSWER, e.m
 10. `Retry`: for `QUOTA_DAY`, the next try is the next midnight in `America/Los_Angeles`, and `giveUp` does not apply.
 11. `ApiKeyStore.masked`: `"..." + key.takeLast(4)`.
 
-**Tests to add** (in `T/ai/GeminiFoodTest.kt`, with `MockWebServer`):
+**Tests to add** (in `T/ai/GeminiFoodTest.kt`; `mockwebserver` is already a test dependency):
 - A server that reads the request and never answers gets exactly 1 request, and the failure is `NO_ANSWER`. Give `GeminiFood` a timeout parameter for this.
 - Copy the `cancelledCallerDoesNotStartASecondRequest` test from `snippets/test/DailyWorkoutTest.kt`.
 
@@ -268,7 +282,7 @@ fun targetForRate(b: Body, activityFactor: Double, rateKgPerWeek: Double, goalKg
 1. Copy `snippets/ui/Theme.kt` to `J/ui/`.
 2. `ui/Common.kt`: `AppTheme` uses `DarkScheme` or `LightScheme`. Delete `appScheme`, the wallpaper colors, the `colors` pref, its setting, `logic/Palette.kt`, and `PaletteTest.kt`. Theme default is **dark**.
 3. Cards use `Modifier.glow(Pink)` or `Modifier.glow(Cyan)`. No `blur`, no `RenderEffect`. In light mode use the scheme colors for text and icons.
-4. `MainActivity`: add `enum class MainTab { TODAY, FOOD, WORKOUTS, PROGRESS, SETTINGS }`. The tab number is hard-coded today. Replace **all** of these: `tabRequest = 2` (lines 487, 510, 684), `tabRequest = 0` (line 541 is gone after step 3), `DiaryScreen.kt` line 121 (`tabRequest = 0`), the pager size `3` (line 585), the alert-dot check `i == 2`, and the `when (page)` block.
+4. `MainActivity`: add `enum class MainTab { TODAY, FOOD, WORKOUTS, PROGRESS, SETTINGS }`. The tab number is hard-coded today. Replace **all** of these: `tabRequest = 2` (line 684; lines 487 and 510 went away in step 3), `DiaryScreen.kt` line 121 (`tabRequest = 0`), the pager size `3` (line 585), the alert-dot check `i == 2`, and the `when (page)` block.
 5. Replace the top `PrimaryTabRow` with a Material 3 `NavigationBar` at the bottom.
 6. **Language.** The app follows the phone language, so a US phone shows English. On first start show one screen with "Svenska" (selected) and "English". Apply it with the same `LocaleManager` call as `LanguageSettings` (`SettingsScreen.kt` line 1034). Show it once.
 7. Add `res/values-sv/strings.xml` with **every** string from `values/strings.xml`. Keep placeholders such as `%1$s` unchanged. `aiLanguage()` then asks Gemini for Swedish names automatically.
@@ -357,8 +371,21 @@ Follow `REVIEW.md` 2.8. Add prefs `diet` and `allergies`. Only a button sends a 
 | Confirm the user is 18 or older | first live Gemini request |
 | Enter the API key in the app and send one photo | end of step 7 |
 | Check the Swedish text | end of step 10 |
-| Create the release keystore and keep a copy outside Git | step 15 |
+| Create the release keystore and keep a copy outside Git. Put `releaseStoreFile`, `releaseStorePassword`, `releaseKeyAlias`, `releaseKeyPassword` in `~/.gradle/gradle.properties` | step 15 |
 | Connect the Pixel and install | after step 15 |
+
+## Install on the Pixel 10 Pro XL
+
+1. Phone: Settings → About phone. Tap **Build number** 7 times.
+2. Settings → System → Developer options. Turn on **USB debugging**.
+3. Connect the cable and accept the prompt on the phone.
+4. Run:
+```bash
+adb devices
+```
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
 
 ## Kickoff prompt (paste into Antigravity)
 
