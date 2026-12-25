@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -139,6 +141,7 @@ fun TodayScreen(a: MainActivity) {
         }
         Summary(eaten, target)
         WaterCard(a, lastWeight?.kg)
+        MoodCard(a)
         FilledTonalButton(onClick = { addFood() }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Add, null)
             Spacer(Modifier.size(8.dp))
@@ -413,6 +416,42 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
                     }) { Text(if (sv) "Ångra" else "Undo") }
                 }
             }
+        }
+    }
+}
+
+/** Daily mood & stress check-in card (1-5). */
+@Composable
+private fun MoodCard(a: MainActivity) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val tracker = remember { FoodDb.get(ctx).tracker() }
+    val list by remember(a.day) { tracker.moods(a.day, a.day) }.collectAsState(emptyList())
+    val cur = list.firstOrNull()
+    val sv = java.util.Locale.getDefault().language == "sv"
+    var mood by remember(a.day, cur) { mutableStateOf(cur?.mood ?: 3) }
+    var stress by remember(a.day, cur) { mutableStateOf(cur?.stress ?: 2) }
+    Card(Modifier.fillMaxWidth().glow(Pink)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (sv) "Humör & Stress" else "Mood & Stress", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (cur != null) Text("${cur.mood}/5 · ${cur.stress}/5", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (sv) "Humör" else "Mood", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(52.dp))
+                (1..5).forEach { n ->
+                    FilterChip(selected = mood == n, onClick = { mood = n }, label = { Text("$n") })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (sv) "Stress" else "Stress", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(52.dp))
+                (1..5).forEach { n ->
+                    FilterChip(selected = stress == n, onClick = { stress = n }, label = { Text("$n") })
+                }
+            }
+            OutlinedButton(onClick = {
+                scope.launch { tracker.putMood(com.appfitness.android.data.MoodLog(a.day, System.currentTimeMillis(), mood, stress, cur?.note)) }
+            }) { Text(if (sv) "Spara" else "Save") }
         }
     }
 }
