@@ -80,60 +80,118 @@ app/src/main/
 
 ---
 
-## Building & Running
+## How to Build the App
 
 ### Prerequisites
-- **JDK 17** (e.g. Temurin 17)
-- **Android SDK Platform 36** (`ANDROID_HOME=~/Library/Android/sdk`)
+- **JDK 17** (e.g. Temurin 17: `brew install --cask temurin@17` on macOS)
+- **Android Studio** (or Android SDK Platform **36** installed at `~/Library/Android/sdk` on macOS)
+- **Git**
 
+### Option A: Build from the Command Line (Fastest)
 ```bash
+git clone https://github.com/daisbrown/appFitness.git
+cd appFitness
+
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 ```
 
-### Run Unit Tests & Build Debug APK
-```bash
-./gradlew testDebugUnitTest assembleDebug --console=plain
-```
+1. **Run unit tests and build the Debug APK:**
+   ```bash
+   ./gradlew testDebugUnitTest assembleDebug --console=plain
+   ```
+   Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 
-### Build Release APK (R8 Minified)
-Add your release keystore credentials to `~/.gradle/gradle.properties` (never commit keystores or passwords):
-```properties
-releaseStoreFile=/path/to/appfitness-release.jks
-releaseStorePassword=...
-releaseKeyAlias=...
-releaseKeyPassword=...
-```
-Then run:
-```bash
-./gradlew assembleRelease --console=plain
-```
-*(Without those properties, `assembleRelease` builds with the debug signing key.)*
+2. **Build the Release APK (R8 minified, smaller & faster at 120 Hz):**
+   First create a release keystore once (keep it safe **outside Git** — if you lose it, future updates can't install over the old app without uninstalling):
+   ```bash
+   keytool -genkey -v -keystore ~/appfitness-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias appfitness
+   ```
+   Add these 4 lines to `~/.gradle/gradle.properties`:
+   ```properties
+   releaseStoreFile=/Users/YOUR_NAME/appfitness-release.jks
+   releaseStorePassword=YOUR_STORE_PASSWORD
+   releaseKeyAlias=appfitness
+   releaseKeyPassword=YOUR_KEY_PASSWORD
+   ```
+   Then build:
+   ```bash
+   ./gradlew assembleRelease --console=plain
+   ```
+   Output APK: `app/build/outputs/apk/release/app-release.apk`  
+   *(If you skip the keystore setup, `assembleRelease` still builds using the debug signing key.)*
 
-### Run on Emulator
+### Option B: Build in Android Studio
+1. Open **Android Studio → Open** and select the `appFitness` folder.
+2. In **Settings → Build, Execution, Deployment → Build Tools → Gradle**, set **Gradle JDK** to **17**.
+3. Wait for Gradle Sync to finish, then click **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+
+### Run on an Android Emulator
 ```bash
 ~/Library/Android/sdk/emulator/emulator -avd Medium_Phone_API_37.0
 adb -e install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Install on a Google Pixel 10 Pro XL
-1. On the phone: **Settings → About phone** → tap **Build number** 7 times.
-2. Go to **Settings → System → Developer options** → turn on **USB debugging**.
-3. Connect via USB and accept the debugging prompt on the phone.
-4. Run:
-```bash
-adb devices
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
+---
+
+## How to Add / Install on Your Phone (Google Pixel 10 Pro XL / Android 12+)
+
+### Method 1: Direct APK Install (No Computer Cable Needed on Her Phone)
+1. Build the APK (`app/build/outputs/apk/release/app-release.apk` or `app-debug.apk`).
+2. Send the `.apk` file to the phone (Google Drive, email, Nearby Share/Quick Share, or USB file copy).
+3. On the phone, open the **Files** app and tap the `.apk` file.
+4. If Android asks, tap **Settings → Allow from this source** ("Install unknown apps"), go back, and tap **Install**.
+5. Open **appFitness** from the app drawer.
+
+### Method 2: Install via USB Cable (`adb`)
+1. On the phone, enable **Developer Options**:
+   - Open **Settings → About phone**.
+   - Scroll to **Build number** and tap it **7 times** (enter PIN if prompted).
+2. Enable **USB debugging**:
+   - Open **Settings → System → Developer options**.
+   - Turn on **USB debugging**.
+3. Connect the phone to your Mac/PC with a USB cable and tap **Allow** on the *"Allow USB debugging?"* popup on the phone.
+4. Verify the device is connected and install:
+   ```bash
+   adb devices
+   adb install -r app/build/outputs/apk/release/app-release.apk
+   ```
+   *(The `-r` flag updates the app in place while keeping all saved meals, weights, workouts, and settings.)*
 
 ---
 
-## Setting Up Your Gemini API Key
+## How to Use appFitness (Quickstart Guide)
 
-1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with your Google account.
-2. Create an API key and copy it.
-3. In `appFitness`, go to **Settings → AI / Recognition → Add key**, paste the key, and tap **Save**.
-4. *(Note: On Google's free tier, submitted photos and text may be used and reviewed by Google to improve its products. Avoid photographing faces or personal documents.)*
+### First-Time Setup (2 Minutes)
+1. **Choose Language:** On first launch, pick **Svenska** or **English** (you can switch anytime in **Settings → Language**).
+2. **Set Up Profile:** Go to **Settings → Profile** and enter **Sex**, **Date of birth**, **Height**, **Current weight**, and **Activity level**.
+3. **Set Your Goal & Units:** Go to **Settings → Goal** to enter your **Goal weight**, pick a **Target date**, choose **US (`lb`, `mph`)** or **Metric (`kg`, `km/h`)**, and adjust your daily **Water goal** or **Sugar cap** if desired.
+4. **Add Your Gemini API Key (for Photo Food Scan & Meal Plans):**
+   - Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with your Google account.
+   - Tap **Create API key** and copy it.
+   - In `appFitness`, open **Settings → AI / Recognition → Add key**, paste the key, and tap **Save** (a brand-new key can take ~1 minute to activate).
+   - *Privacy note:* On Google's free tier, submitted photos and text may be reviewed by Google to improve its products — avoid photographing faces or personal documents.
+
+### Everyday Use
+- **Today (`Idag`):**
+  - Check your animated **calorie ring** and **Protein / Carbs / Fat / Sugar** bars.
+  - Tap **`+250 ml`** / **`+500 ml`** (or **Undo**) on the **Water** card.
+  - Log your daily **Mood & Stress** (1–5) and tap **Save**.
+  - Tap the **glowing gradient circle** in the top-right corner to cycle live between the 4 color themes (**Pastel Glow**, **Cyber Neon**, **Cotton Candy**, **Pink Crystal**), or switch **Dark / Light / System** in **Settings → Theme**.
+- **Food (`Mat`):**
+  - Tap **Photo** to snap a meal (Gemini returns name, portion grams, kcal, protein, carbs, fat, and sugar), **Text** to describe a meal, **Barcode** to scan a package, or **Manual** to type label values.
+  - **Re-log for free:** Every food you log is saved in **My Dishes** — next time, just tap it under *My Dishes*, adjust grams if needed, and save with **0 API calls**.
+  - Tap **Meal Plan (AI)** to generate breakfast/lunch/dinner ideas tailored to your targets, diet, and allergies (cached locally so reopening costs 0 extra calls; tap **Save to My dishes** on any meal you like).
+- **Workouts (`Träning`):**
+  - Your **9 pinned starter workouts** (Treadmill + 6 machines) appear at the top.
+  - Browse or filter all **101 gym machines** with pictures, tap any machine to see its start/peak form illustrations, tap the **star** to pin new machines you try at the gym, and save personal seat/pin notes.
+  - For **Treadmill**, pick **Walk / Run** and enter **speed** and **incline %** for an automatic net calorie-burn estimate.
+- **Water Reminders:** Turn on in **Settings → Goal → Water reminders**, accept the notification permission, and choose your interval (`1.5 h`, `2 h`, `3 h`) and active hours. Tap **`+250 ml`** directly on any reminder notification.
+- **Progress (`Framsteg`) & Doctor Export:**
+  - Track your weight curve, daily adherence, 7-day workouts, and mood/stress averages.
+  - Tap **Export doctor summary (PDF / CSV)** (or go to **Settings → Data**) to choose `7 / 30 / 90` days and share a clean **PDF** or **CSV** report.
+- **Backups:** Go to **Settings → Data → Save backup** to save a full JSON backup (diary, weights, dishes + thumbnails, water, workouts, bookmarked machines, mood, meal plans). API keys are never included in backups.
+- **Always Get Home:** The 5-tab bottom bar stays visible on every screen — tap **Today** (or any tab) to jump straight back from any overlay.
 
 ---
 
