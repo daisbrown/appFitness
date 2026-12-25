@@ -90,6 +90,7 @@ fun ShakeDetectorEffect(enabled: Boolean, onShake: () -> Unit) {
         val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (sm == null || accel == null) return@DisposableEffect onDispose {}
 
+        var firstSpikeMs = 0L
         var lastShakeMs = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
@@ -98,9 +99,15 @@ fun ShakeDetectorEffect(enabled: Boolean, onShake: () -> Unit) {
                 val gz = e.values[2] / SensorManager.GRAVITY_EARTH
                 val gForce = sqrt((gx * gx + gy * gy + gz * gz).toDouble())
                 val now = System.currentTimeMillis()
-                if (gForce > 2.05 && now - lastShakeMs > 2200L) {
-                    lastShakeMs = now
-                    onShake()
+                if (gForce > 2.15 && now - lastShakeMs > 2500L) {
+                    val dt = now - firstSpikeMs
+                    if (dt in 80L..550L) {
+                        firstSpikeMs = 0L
+                        lastShakeMs = now
+                        onShake()
+                    } else if (dt > 550L) {
+                        firstSpikeMs = now
+                    }
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}

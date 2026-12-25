@@ -80,6 +80,21 @@ object WhatsNewData {
             datesSv = "25 dec 2026",
             releases = listOf(
                 ReleaseBlock(
+                    version = "2026.12.25 · v1.1.1",
+                    level = "Minor",
+                    notes = listOf(
+                        ReleaseNote(
+                            titleEn = "20–30 Rainbow Cats & Table-Bump Immunity",
+                            titleSv = "20–30 regnbågskatter & bordskrocksskydd",
+                            lineEn = "Setting your phone down on a table will no longer make it meow in despair. Shaking it on purpose, however, now unleashes 20 to 30 randomly sized, randomly colored cats. You brought this on yourself.",
+                            lineSv = "Att lägga ner mobilen på bordet får den inte längre att jama i förtvivlan. Skakar du den på riktigt släpps nu 20–30 katter i olika färger och storlekar lösa. Skyll dig själv.",
+                            whereEn = "Anywhere (shake phone) · Settings > Theme",
+                            whereSv = "Överallt (skaka mobilen) · Inställningar > Tema",
+                            major = true,
+                        ),
+                    ),
+                ),
+                ReleaseBlock(
                     version = "2026.12.25 · v1.1.0",
                     level = "Major",
                     notes = listOf(
