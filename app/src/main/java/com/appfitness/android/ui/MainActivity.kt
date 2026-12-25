@@ -373,9 +373,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Overlay to restore if the camera/gallery is cancelled. */
+    private var photoReturnOverlay: Overlay? = null
+
     private fun photoCancelled() {
-        overlay = photoFor ?: Overlay.AddMenu
+        overlay = photoFor ?: photoReturnOverlay
         photoFor = null
+        photoReturnOverlay = null
+    }
+
+    /** Jump straight to Today from anywhere in the app. */
+    fun goHome() {
+        work?.cancel()
+        overlay = null
+        settingsPage = null
+        tabRequest = MainTab.TODAY.ordinal
     }
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -492,17 +504,17 @@ class MainActivity : ComponentActivity() {
             val o = overlay
             if (o != null) {
                 BackHandler { closeOverlay() }
-                Column(Modifier.fillMaxSize().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
-                return@Column
-            }
-            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    when (MainTab.entries[page]) {
-                        MainTab.TODAY -> TodayScreen(this@MainActivity)
-                        MainTab.FOOD -> FoodScreen(this@MainActivity)
-                        MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
-                        MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
-                        MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+                Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
+            } else {
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                    Column(Modifier.fillMaxSize().padding(16.dp)) {
+                        when (MainTab.entries[page]) {
+                            MainTab.TODAY -> TodayScreen(this@MainActivity)
+                            MainTab.FOOD -> FoodScreen(this@MainActivity)
+                            MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
+                            MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
+                            MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
+                        }
                     }
                 }
             }
@@ -515,11 +527,18 @@ class MainActivity : ComponentActivity() {
             )
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEach { (tab, title, icon) ->
-                    val selected = pager.currentPage == tab.ordinal
+                    val selected = overlay == null && pager.currentPage == tab.ordinal
                     val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess)
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { scope.launch { pager.animateScrollToPage(tab.ordinal) } },
+                        onClick = {
+                            if (overlay != null) {
+                                work?.cancel()
+                                overlay = null
+                            }
+                            if (tab == MainTab.SETTINGS) settingsPage = null
+                            scope.launch { pager.animateScrollToPage(tab.ordinal) }
+                        },
                         icon = {
                             if (showDot) BadgedBox(badge = { Badge() }) { Icon(icon, stringResource(title)) }
                             else Icon(icon, stringResource(title))
@@ -655,6 +674,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun takePhoto(hint: String = "") {
+        photoReturnOverlay = overlay
         pendingHint = hint
         val dir = File(cacheDir, "photos").apply { mkdirs() }
         val uri = FileProvider.getUriForFile(this, "$packageName.files", File(dir, "shot.jpg"))
@@ -663,6 +683,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun pickFromGallery() {
+        photoReturnOverlay = overlay
         pendingHint = ""
         pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
