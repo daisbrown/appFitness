@@ -110,12 +110,30 @@ fun ShakeDetectorEffect(enabled: Boolean, onShake: () -> Unit) {
     }
 }
 
+private data class StormCatPalette(val fur: Color, val dark: Color, val belly: Color, val eye: Color)
+
+private val CAT_PALETTES = listOf(
+    StormCatPalette(Color(0xFF7B5335), Color(0xFF3E2616), Color(0xFFD5A97A), Color(0xFFFFD54F)), // Bangchot brown tabby
+    StormCatPalette(Color(0xFFE68A3E), Color(0xFFA85418), Color(0xFFFFDFB8), Color(0xFF66BB6A)), // Ginger orange
+    StormCatPalette(Color(0xFF2B2B34), Color(0xFF121218), Color(0xFFF2F2F5), Color(0xFFFFEE58)), // Tuxedo black
+    StormCatPalette(Color(0xFFECEFF4), Color(0xFFB8C0CC), Color(0xFFFFFFFF), Color(0xFF42A5F5)), // Snow white
+    StormCatPalette(Color(0xFF788292), Color(0xFF434A56), Color(0xFFCFD6E0), Color(0xFFFFCA28)), // Russian blue / gray
+    StormCatPalette(Color(0xFFF2C894), Color(0xFF9C6635), Color(0xFFFFF4E4), Color(0xFF26A69A)), // Cream / Siamese
+    StormCatPalette(Color(0xFFFF8EC4), Color(0xFFD84B8E), Color(0xFFFFD6EA), Color(0xFF5CE1E6)), // Pastel pink glow
+    StormCatPalette(Color(0xFF5CE1E6), Color(0xFF1F9CA8), Color(0xFFD0FAFC), Color(0xFFFF8EC4)), // Cyber cyan
+    StormCatPalette(Color(0xFFB58CFF), Color(0xFF6E47C7), Color(0xFFE9DBFF), Color(0xFFFFF176)), // Lavender neon
+    StormCatPalette(Color(0xFFD4A446), Color(0xFF8C631C), Color(0xFFFFEAB8), Color(0xFF81C784)), // Golden
+)
+
 private class StormCat(
     val id: Int,
     startX: Float,
     startY: Float,
     var vx: Float,
     var vy: Float,
+    val sizeDp: Int,
+    val sizePx: Float,
+    val palette: StormCatPalette,
     var landed: Boolean = false,
     var lifeSec: Float = 0f,
     val maxLifeSec: Float = 5.5f,
@@ -128,8 +146,8 @@ private class StormCat(
 }
 
 /**
- * Full-screen overlay where pixel cats rain down from the top, bounce, and sprint around
- * with meows when the user shakes the phone. Tapping any cat makes it meow & bolt off-screen.
+ * Full-screen overlay where 20-30 random-sized, random-colored pixel cats rain down from the top,
+ * bounce, and sprint around with meows when the user shakes the phone. Tapping any cat makes it meow & bolt off-screen.
  */
 @Composable
 fun CatStormOverlay(
@@ -144,36 +162,39 @@ fun CatStormOverlay(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
-        val catPx = with(density) { 48.dp.toPx() }
 
         LaunchedEffect(burstId) {
             val baseId = burstId * 100
-            repeat(6) { idx ->
-                val startX = Random.nextFloat() * (widthPx - catPx).coerceAtLeast(1f)
+            val count = Random.nextInt(20, 31)
+            repeat(count) { idx ->
+                val szDp = Random.nextInt(30, 68)
+                val szPx = with(density) { szDp.dp.toPx() }
+                val startX = Random.nextFloat() * (widthPx - szPx).coerceAtLeast(1f)
                 val dir = if (Random.nextBoolean()) 1f else -1f
                 cats.add(
                     StormCat(
                         id = baseId + idx,
                         startX = startX,
-                        startY = -catPx - Random.nextFloat() * 240f,
-                        vx = dir * (180f + Random.nextFloat() * 240f),
-                        vy = 100f + Random.nextFloat() * 140f,
-                        maxLifeSec = 5.0f + Random.nextFloat() * 2.5f,
+                        startY = -szPx - Random.nextFloat() * 750f,
+                        vx = dir * (160f + Random.nextFloat() * 280f),
+                        vy = 80f + Random.nextFloat() * 200f,
+                        sizeDp = szDp,
+                        sizePx = szPx,
+                        palette = CAT_PALETTES[Random.nextInt(CAT_PALETTES.size)],
+                        maxLifeSec = 4.5f + Random.nextFloat() * 3.5f,
                     )
                 )
             }
-            onMeow()
-            delay(180)
-            onMeow()
-            delay(220)
-            onMeow()
+            repeat(5) {
+                onMeow()
+                delay(140L + Random.nextLong(140L))
+            }
         }
 
         LaunchedEffect(burstId) {
             delay(16)
             var lastNanos = 0L
-            val gravity = 1600f
-            val floorY = (heightPx - catPx - 24f).coerceAtLeast(0f)
+            val gravity = 1550f
             while (true) {
                 withFrameNanos { now ->
                     if (cats.isEmpty()) {
@@ -185,6 +206,7 @@ fun CatStormOverlay(
                     val iter = cats.listIterator()
                     while (iter.hasNext()) {
                         val c = iter.next()
+                        val floorY = (heightPx - c.sizePx - 20f).coerceAtLeast(0f)
                         c.lifeSec += dt
                         c.vy += gravity * dt
                         c.x += c.vx * dt
@@ -196,7 +218,7 @@ fun CatStormOverlay(
                             c.y = floorY
                             if (!c.landed) {
                                 c.landed = true
-                                c.vy = -abs(c.vy) * 0.45f
+                                c.vy = -abs(c.vy) * (0.35f + Random.nextFloat() * 0.2f)
                             } else if (abs(c.vy) > 90f) {
                                 c.vy = -abs(c.vy) * 0.35f
                             } else {
@@ -208,11 +230,11 @@ fun CatStormOverlay(
                             if (c.x < 0f) {
                                 c.x = 0f
                                 c.vx = abs(c.vx)
-                            } else if (c.x > widthPx - catPx) {
-                                c.x = widthPx - catPx
+                            } else if (c.x > widthPx - c.sizePx) {
+                                c.x = widthPx - c.sizePx
                                 c.vx = -abs(c.vx)
                             }
-                        } else if (c.x < -catPx * 1.5f || c.x > widthPx + catPx * 1.5f) {
+                        } else if (c.x < -c.sizePx * 1.5f || c.x > widthPx + c.sizePx * 1.5f) {
                             iter.remove()
                         }
                     }
@@ -224,37 +246,42 @@ fun CatStormOverlay(
             Box(
                 Modifier
                     .offset { IntOffset(c.x.roundToInt(), c.y.roundToInt()) }
-                    .size(48.dp)
+                    .size(c.sizeDp.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
                         if (!c.bolted) {
                             c.bolted = true
-                            c.vx = (if (c.facingRight) 1f else -1f) * 900f
-                            c.vy = -320f
+                            c.vx = (if (c.facingRight) 1f else -1f) * 950f
+                            c.vy = -340f
                             onMeow()
                         }
                     },
             ) {
-                StormPixelCat(facingRight = c.facingRight, step = c.step, modifier = Modifier.fillMaxSize())
+                StormPixelCat(facingRight = c.facingRight, step = c.step, palette = c.palette, modifier = Modifier.fillMaxSize())
             }
         }
     }
 }
 
 @Composable
-private fun StormPixelCat(facingRight: Boolean, step: Boolean, modifier: Modifier = Modifier) {
+private fun StormPixelCat(
+    facingRight: Boolean,
+    step: Boolean,
+    palette: StormCatPalette = CAT_PALETTES[0],
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         val px = size.minDimension / 12f
         fun p(gx: Int, gy: Int, w: Int = 1, h: Int = 1, c: Color) {
             val rx = if (facingRight) gx else (12 - gx - w)
             drawRect(c, Offset(rx * px, gy * px), Size(w * px, h * px))
         }
-        val fur = Color(0xFF7B5335)
-        val dark = Color(0xFF3E2616)
-        val belly = Color(0xFFD5A97A)
-        val eye = Color(0xFFFFD54F)
+        val fur = palette.fur
+        val dark = palette.dark
+        val belly = palette.belly
+        val eye = palette.eye
         val nose = Color(0xFFFF9EB5)
         // Ears
         p(7, 2, 1, 1, dark); p(10, 2, 1, 1, dark)
