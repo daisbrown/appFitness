@@ -27,27 +27,16 @@ The spec's promise "zero duplicate charge" is **not true** for the current code.
 
 # 1. Critical issues
 
-## C0. The user lives in Sweden — a paid Gemini key is required
+## C0. The user lives in the US — the free Gemini tier is allowed
 
-**Confirmed by the owner on 24 December 2026.** The Gemini API terms (effective 23 March 2026, https://ai.google.dev/gemini-api/terms) say:
+**Confirmed by the owner on 24 December 2026.** The Gemini API terms (effective 23 March 2026, https://ai.google.dev/gemini-api/terms) still say:
 
-- "You may use only Paid Services when making API Clients available to users in the European Economic Area, Switzerland, or the United Kingdom."
 - Users of the API must be 18 or older.
-- The API is for professional or business use, "not for consumer use". A paid key does not remove this clause. The owner accepts or rejects this risk.
+- The API is for professional or business use, "not for consumer use". The owner accepts or rejects this risk.
+- On the free tier, Google can use images and prompts to improve its products. Human reviewers can read them. Show this in Settings. Tell her not to photograph faces or personal papers.
+- Apps offered to users in the EEA, UK, or Switzerland must use Paid Services. Check this again if she moves there.
 
-**Owner actions (not Helium):**
-1. Enable billing on the Google Cloud project of her AI Studio key.
-2. Set a budget alert. An alert only warns. It does not stop spending.
-3. Confirm that she is 18 or older.
-
-**Helium changes:**
-- `logic/Recognizers.kt`: remove `freeTier = true` from `GEMINI_LITE`. Verify its prices (300 / 2500 nano-USD per token in the repo) on the Gemini pricing page.
-- Settings: keep the request and cost counter. Label it "estimate".
-- Remove all "free" wording from the UI and the strings, including the free-tier privacy note in the spec.
-- Privacy text: with Paid Services, Google does not use prompts or responses to improve its products.
-- Offline library, barcode lookup, and manual entry must work without a key.
-
-A duplicate call now costs money. C1 to C3 are therefore release blockers.
+**Helium changes:** keep `freeTier = true`. No billing setup is necessary. Swedish stays the preferred language.
 
 ## C1. A cancelled screen loses a paid answer
 
@@ -186,13 +175,13 @@ The new `applicationId` cannot open the old app's database. No v4 users exist.
 
 ## 2.1 Gemini
 
-**Model:** keep `gemini-3.5-flash-lite` as default. Its model page lists image input and structured output. It is stable. Use a paid key (C0).
+**Model:** keep `gemini-3.5-flash-lite` as default. Its model page lists image input and structured output. It is stable, with a free tier (but read C0).
 
 - `gemini-helium` is the model that **builds** this app. It can also be an optional "more accurate" choice in Settings. It accepts images. It costs $1.50 / $7.50 per million input / output tokens when paid.
 - Remove the 2.5 fallbacks from the spec. `gemini-2.5-flash` shut down on 1 December 2026. `gemini-2.5-flash-lite` needs earlier use of 2.5.
 - The current docs use the Interactions API. The repo uses `generateContent` with `response_schema`. The fetched pages do not say it is removed. Keep it, and prove it with one live request in step 3.
 - Flash-Lite thinking defaults to minimal. Set nothing.
-- Rate limits are per project. Read them in AI Studio. Do not put numbers in the UI.
+- Free-tier limits are not published in the docs. Do not put numbers in the UI. Read them in AI Studio.
 
 **Schema and parsing:**
 - Add `sugar_g` to the schema. Do not add it to `required`.
@@ -423,7 +412,7 @@ Do one step at a time. Commit after each step. Do not start a step while the pre
 |---|---|---|---|
 | 1 | Copy `calorie`, unchanged | whole project | `./gradlew testDebugUnitTest assembleDebug` passes |
 | 2 | Remove Claude, Pulsar, transfer, extra locales (C4). Rename to `com.appfitness.android` | see C4 | Tests pass, grep is clean, app starts |
-| 3 | Fix duplicate calls (C1–C3), new keys UI. The live request needs the paid key (C0) | `ai/*`, `data/Db.kt`, `logic/Retry.kt`, `MainActivity.kt` | C1 and C2 tests pass. One live photo request works |
+| 3 | Fix duplicate calls (C1–C3), new keys UI. Read C0 before the live request | `ai/*`, `data/Db.kt`, `logic/Retry.kt`, `MainActivity.kt` | C1 and C2 tests pass. One live photo request works |
 | 4 | New schema at version 1, sugar, backup format 4 (C5, C7) | `data/Db.kt`, `logic/Nutrition.kt`, `logic/Backup.kt`, `logic/AiResult.kt`, `logic/OffParser.kt`, edit forms | Backup round-trip test passes |
 | 5 | Goal date, macros, workout math (C6) | `logic/Goals.kt`, new `logic/Workout.kt` | Unit tests include the treadmill table |
 | 6 | Theme, glow, 5 tabs, Swedish strings | `ui/Common.kt`, `res/values*/strings.xml` | Both themes at 200% font. No missing `sv` string |
