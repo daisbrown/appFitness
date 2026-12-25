@@ -168,13 +168,8 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("disclaimer_accepted", v).apply()
 
     var theme: String
-        get() = sp.getString("theme", THEME_SYSTEM) ?: THEME_SYSTEM
+        get() = sp.getString("theme", THEME_DARK) ?: THEME_DARK
         set(v) = sp.edit().putString("theme", v).apply()
-
-    /** COLORS_APP / COLORS_SYSTEM. Not in the backup: how the system scheme looks is the phone's. */
-    var colors: String
-        get() = sp.getString("colors", COLORS_APP) ?: COLORS_APP
-        set(v) = sp.edit().putString("colors", v).apply()
 
     /** Result of the last Gemini key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
     var geminiKeyStatus: String

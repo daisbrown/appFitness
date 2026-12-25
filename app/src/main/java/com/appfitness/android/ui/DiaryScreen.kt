@@ -118,7 +118,7 @@ fun DiaryScreen(a: MainActivity) {
                 Text(stringResource(R.string.diary_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(totals, key = { it.day }) { t -> DayRow(t, targetOn(t.day), burned[t.day], t.day == today) { a.day = t.day; a.tabRequest = 0 } }
+        items(totals, key = { it.day }) { t -> DayRow(t, targetOn(t.day), burned[t.day], t.day == today) { a.day = t.day; a.tabRequest = MainTab.TODAY.ordinal } }
     }
 }
 

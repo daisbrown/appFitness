@@ -25,7 +25,25 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
@@ -184,6 +202,8 @@ sealed interface Overlay {
     data class DishEdit(val id: String, val form: DishForm? = null) : Overlay
 }
 
+enum class MainTab { TODAY, FOOD, WORKOUTS, PROGRESS, SETTINGS }
+
 /** Google AI Studio pages, opened in an in-app browser tab. */
 object Console {
     const val KEYS = "https://aistudio.google.com/apikey"
@@ -204,8 +224,8 @@ class MainActivity : ComponentActivity() {
             shownOverlay = v
         }
     var settingsPage by mutableStateOf<SettingsPage?>(null)
-    var themeMode by mutableStateOf(Prefs.THEME_SYSTEM)
-    var colorsMode by mutableStateOf(Prefs.COLORS_APP)
+    var themeMode by mutableStateOf(Prefs.THEME_DARK)
+    var languageChosen by mutableStateOf(false)
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
     /** Bumped on any profile or goal change so screens recalculate the target. */
@@ -363,7 +383,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         themeMode = prefs.theme
-        colorsMode = prefs.colors
+        languageChosen = prefs.languageChosen
         // A language change recreates the activity: keep the same day and settings page.
         savedInstanceState?.let { st ->
             day = st.getLong(STATE_DAY, day)
@@ -405,7 +425,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            AppTheme(dark, systemColors = colorsMode == Prefs.COLORS_SYSTEM) { Surface(Modifier.fillMaxSize()) { Root() } }
+            AppTheme(dark) { Surface(Modifier.fillMaxSize()) { Root() } }
         }
     }
 
@@ -449,7 +469,18 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Root() {
-        val pager = rememberPagerState { 3 }
+        if (!languageChosen && android.os.Build.VERSION.SDK_INT >= 33) {
+            LanguagePickerScreen(
+                onPick = { tag ->
+                    prefs.languageChosen = true
+                    languageChosen = true
+                    getSystemService(android.app.LocaleManager::class.java).applicationLocales =
+                        android.os.LocaleList.forLanguageTags(tag)
+                }
+            )
+            return
+        }
+        val pager = rememberPagerState { MainTab.entries.size }
         val scope = rememberCoroutineScope()
         LaunchedEffect(tabRequest) {
             if (tabRequest >= 0) {
@@ -464,32 +495,66 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().padding(16.dp)) { OverlayScreen(this@MainActivity, o) }
                 return@Column
             }
-            PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-                listOf(R.string.tab_today, R.string.tab_diary, R.string.tab_settings).forEachIndexed { i, title ->
-                    Tab(
-                        selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        text = {
-                            // The dot leads from any tab to what needs a tap (see activityNeedsAccess).
-                            // Beside the word, not over its last letter; the word shrinks if the tab is narrow.
-                            if (i == 2 && (activityNeedsAccess || exportNeedsAccess)) Row(verticalAlignment = Alignment.Top) {
-                                OneLineText(stringResource(title), Modifier.weight(1f, fill = false))
-                                Spacer(Modifier.width(4.dp))
-                                AlertDot()
-                            } else OneLineText(stringResource(title))
-                        },
-                    )
-                }
-            }
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    when (page) {
-                        0 -> TodayScreen(this@MainActivity)
-                        1 -> DiaryScreen(this@MainActivity)
-                        else -> SettingsScreen(this@MainActivity)
+                    when (MainTab.entries[page]) {
+                        MainTab.TODAY -> TodayScreen(this@MainActivity)
+                        MainTab.FOOD -> TodayScreen(this@MainActivity)
+                        MainTab.WORKOUTS -> WorkoutsPlaceholderScreen(this@MainActivity)
+                        MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
+                        MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
                     }
                 }
             }
+            val tabs = listOf(
+                Triple(MainTab.TODAY, R.string.tab_today, Icons.Filled.Home),
+                Triple(MainTab.FOOD, R.string.tab_food, Icons.Filled.Star),
+                Triple(MainTab.WORKOUTS, R.string.tab_workouts, Icons.Filled.PlayArrow),
+                Triple(MainTab.PROGRESS, R.string.tab_progress, Icons.Filled.DateRange),
+                Triple(MainTab.SETTINGS, R.string.tab_settings, Icons.Filled.Settings),
+            )
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                tabs.forEach { (tab, title, icon) ->
+                    val selected = pager.currentPage == tab.ordinal
+                    val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess)
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { scope.launch { pager.animateScrollToPage(tab.ordinal) } },
+                        icon = {
+                            if (showDot) BadgedBox(badge = { Badge() }) { Icon(icon, stringResource(title)) }
+                            else Icon(icon, stringResource(title))
+                        },
+                        label = { OneLineText(stringResource(title)) },
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LanguagePickerScreen(onPick: (String) -> Unit) {
+        var chosen by remember { mutableStateOf("sv") }
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("appFitness", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Välj språk / Choose language", style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilterChip(selected = chosen == "sv", onClick = { chosen = "sv" }, label = { Text("Svenska") })
+                FilterChip(selected = chosen == "en", onClick = { chosen = "en" }, label = { Text("English") })
+            }
+            Button(onClick = { onPick(chosen) }, modifier = Modifier.glow(Pink)) {
+                Text(if (chosen == "sv") "Fortsätt" else "Continue")
+            }
+        }
+    }
+
+    @Composable
+    private fun WorkoutsPlaceholderScreen(a: MainActivity) {
+        Box(Modifier.fillMaxSize().glow(Cyan), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.tab_workouts), style = MaterialTheme.typography.titleLarge)
         }
     }
 
@@ -555,7 +620,7 @@ class MainActivity : ComponentActivity() {
     fun openSettings(page: SettingsPage) {
         overlay = null
         settingsPage = page
-        tabRequest = 2
+        tabRequest = MainTab.SETTINGS.ordinal
     }
 
     fun openConsole(url: String) {

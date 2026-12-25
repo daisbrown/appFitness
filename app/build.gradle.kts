@@ -108,6 +108,8 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0")
     // Google services pull in an old Fragment, and activity results require 1.3+.
     implementation("androidx.fragment:fragment-ktx:1.8.6")
+    // Local WebP machine illustrations from assets/.
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
