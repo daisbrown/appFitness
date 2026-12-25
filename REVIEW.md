@@ -83,6 +83,16 @@ Cancel of `await()` does not cancel the request. The answer still goes to the ca
 
 **Accept when:** a test with a 5 s `MockWebServer` delay cancels the caller, asks again, and sees exactly 1 HTTP request.
 
+**`AiRunner` alone is not enough.** It lives in memory. The screen state (`overlay`, with the JPEG) is lost on an activity recreate. A retaken photo has new bytes, so it misses the cache. A process death leaves the request unknown.
+
+**Also do this, before the request is sent:**
+1. Save a `pending` row and the JPEG with a new state `sending`.
+2. On an answer, set the row to `ready`. It then shows on Today, even if the screen is gone. Delete the row when she saves or drops the answer.
+3. At app start, change old `sending` rows to `failed` / `NO_ANSWER`. Never resend them automatically.
+4. Before a queued send, check the cache, also when `useCache = false` and the answer is newer than the row.
+
+**Also accept when:** a recreate during a request gives 1 HTTP call and the answer opens from Today. A `sending` row found at start gives 0 automatic calls.
+
 ## C2. A timeout is resent automatically
 
 `logic/Retry.kt` says failed requests are not billed. This is false for a read timeout. The server can finish the work after the phone stops waiting. `GeminiFood.send` maps every `IOException` to `NETWORK`, which is retryable.
@@ -102,7 +112,7 @@ After:
 }
 ```
 
-- Add `NO_ANSWER(false)`. Show "No answer. Try again?" and let the user decide.
+- Add `NO_ANSWER(false)`. Show "No answer. Try again?" and let the user decide. In `runAi`, build the `retry` action for `NO_ANSWER` too. Today it exists only for `BAD_ANSWER`.
 - Apply the same rule to the second `catch` (body read).
 - Add `.retryOnConnectionFailure(false)` to the `OkHttpClient` builder.
 
@@ -217,12 +227,14 @@ data class UserMachine(@PrimaryKey val exerciseId: String, val bookmarked: Boole
 @Entity(tableName = "mood_log")
 data class MoodLog(@PrimaryKey val day: Long, val ts: Long, val mood: Int, val stress: Int, val note: String?)
 
-@Entity(tableName = "meal_plan", indices = [Index(value = ["inputHash"], unique = true)])
+@Entity(tableName = "meal_plan", indices = [Index("inputHash")])   // not unique: read the newest row
 data class MealPlan(@PrimaryKey(autoGenerate = true) val id: Long = 0, val createdAt: Long, val inputHash: String, val json: String)
 ```
 
 Rules:
-- `entry`, `dish`, `product`: add `sugar REAL` nullable. `DayTotal.sugar` is nullable.
+- `entry`, `dish`, `product`: add `sugar REAL` nullable.
+- `logic/Nutrition.kt` `Nutrients`: add `sugar: Double?`. It carries all values through scaling, sums, and `FoodDraft`. Null scaled stays null. Also update `rememberDishes`, `prepareDishes`, and the edit forms.
+- `DayTotal`: add the sum of known sugar **and** `COUNT(*) - COUNT(sugar)`. SQL `SUM` skips nulls silently.
 - `day_target`: add `proteinG`, `fatG`, `carbsG`, `waterMl`. Then past days keep their own targets.
 - Water, workout, and mood all support edit and delete. Water also has "Undo" after a tap.
 - A weight change recalculates **today** only. Past targets and past workout kcal do not change.
@@ -287,7 +299,7 @@ Test values for 70 kg, 30 minutes:
 ## 2.4 Machine catalog
 
 - Ship an explicit ID list in `assets/exercises/machines.json`. Do not filter by `equipment` at run time.
-- The count "99" is not reproducible without its rule. Different filters give 65 to 115. Review the ID list by hand.
+- Use `machines.json` in the repo root: **101 IDs** from the pinned commit (gym machines, cable, Smith, cardio machines, and `walking`). Copy it to `assets/exercises/`. This replaces "99" in the spec. It contains no jumps or floor moves. The owner can remove IDs.
 - `lat-pulldown` has `equipment: "cable"`. A "machine" filter drops it.
 - Seed these: `walking`, `incline-treadmill-walk`, `treadmill-running`, `leg-press`, `leg-extension`, `seated-leg-curl`, `lat-pulldown`, `machine-shoulder-press`, `machine-seated-crunch`.
 - RepDB has English, German, and Spanish text. **It has no Swedish.** Put Swedish names in a small `names_sv.json`. For v1, translate names and short tips for the list. Otherwise show English text with a label.
@@ -338,6 +350,7 @@ Use **WorkManager**. Do not use exact alarms. A few minutes of delay is fine for
 - Permission: `POST_NOTIFICATIONS`. Ask when the user turns reminders on. If denied, show the toggle off and link to settings.
 - Create a notification channel. Add a `+250 ml` action.
 - WorkManager restores work after reboot.
+- Android 16 tightens the job runtime quota. It applies to WorkManager and depends on the app standby bucket. Keep the worker short. Debug with `WorkInfo.getStopReason()`.
 - Do not ask for a battery exemption. Doze and standby buckets can delay a reminder. Say "about every 2 h".
 - "Force stop" cancels reminders until the app opens again.
 
@@ -360,7 +373,7 @@ If on-time delivery is later necessary, use `AlarmManager.setWindow` (minimum 10
 - Show the saved plan first. "New plan" is a separate, clear button.
 - Ask for grams and nutrition per item, so "Save to My dishes" works.
 - Add an **allergies** field. Show "Check ingredients. AI can be wrong."
-- Use `AiRunner` (C1) for this request too.
+- Apply the C1 and C2 rules. `AiRunner` is typed for food answers, so make its in-flight map generic, or give meal plans their own map and parser.
 
 ## 2.9 Mood and doctor export
 
@@ -405,8 +418,8 @@ Do one step at a time. Commit after each step. Do not start a step while the pre
 |---|---|---|---|
 | 1 | Copy `calorie`, unchanged | whole project | `./gradlew testDebugUnitTest assembleDebug` passes |
 | 2 | Remove Claude, Pulsar, transfer, extra locales (C4). Rename to `com.appfitness.android` | see C4 | Tests pass, grep is clean, app starts |
-| 3 | Fix duplicate calls (C1–C3), new keys UI | `ai/*`, `logic/Retry.kt`, `MainActivity.kt` | C1 and C2 tests pass. One live photo request works |
-| 4 | New schema at version 1, sugar, backup format 4 (C5, C7) | `data/Db.kt`, `logic/Backup.kt`, `AiResult.kt`, `OffParser.kt` | Backup round-trip test passes |
+| 3 | Fix duplicate calls (C1–C3), new keys UI. Answer C0 before the live request | `ai/*`, `data/Db.kt`, `logic/Retry.kt`, `MainActivity.kt` | C1 and C2 tests pass. One live photo request works |
+| 4 | New schema at version 1, sugar, backup format 4 (C5, C7) | `data/Db.kt`, `logic/Nutrition.kt`, `logic/Backup.kt`, `logic/AiResult.kt`, `logic/OffParser.kt`, edit forms | Backup round-trip test passes |
 | 5 | Goal date, macros, workout math (C6) | `logic/Goals.kt`, new `logic/Workout.kt` | Unit tests include the treadmill table |
 | 6 | Theme, glow, 5 tabs, Swedish strings | `ui/Common.kt`, `res/values*/strings.xml` | Both themes at 200% font. No missing `sv` string |
 | 7 | Machine import and catalog | `assets/exercises/`, `ui/Workouts*.kt` | 9 seeded IDs show. Smooth scroll on release build |
