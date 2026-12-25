@@ -1,6 +1,7 @@
 package com.appfitness.android.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -9,9 +10,12 @@ import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -605,14 +609,61 @@ private fun MachineDetailDialog(
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    machine.images.forEach { img ->
-                        AsyncImage(
-                            model = machine.imageModel(img),
-                            contentDescription = machine.nameEn,
-                            modifier = Modifier.size(110.dp).clip(RoundedCornerShape(10.dp)),
+                val dialogCtx = LocalContext.current
+                if (machine.images.size >= 2) {
+                    var frameIdx by remember(machine.id) { mutableIntStateOf(0) }
+                    var animPlaying by remember(machine.id) { mutableStateOf(true) }
+                    LaunchedEffect(machine.id, animPlaying) {
+                        while (animPlaying) {
+                            delay(1100L)
+                            frameIdx = (frameIdx + 1) % machine.images.size
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { animPlaying = !animPlaying },
+                    ) {
+                        Crossfade(targetState = frameIdx, label = "exerciseDemo") { idx ->
+                            AsyncImage(
+                                model = machine.imageModel(machine.images[idx]),
+                                contentDescription = machine.nameEn,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Text(
+                            text = (if (frameIdx == 0) (if (sv) "Start" else "Start") else (if (sv) "Toppläge" else "Peak")) +
+                                if (animPlaying) " · ⏸" else " · ▶",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
+                } else if (machine.images.size == 1) {
+                    AsyncImage(
+                        model = machine.imageModel(machine.images.first()),
+                        contentDescription = machine.nameEn,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val q = Uri.encode("${machine.nameEn} gym machine form tutorial")
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q"))
+                        runCatching { dialogCtx.startActivity(intent) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (sv) "▶ Se video på YouTube" else "▶ Watch video guide on YouTube", maxLines = 1)
                 }
                 OutlinedTextField(
                     value = minutesStr,

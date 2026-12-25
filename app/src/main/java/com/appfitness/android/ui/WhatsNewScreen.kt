@@ -80,6 +80,21 @@ object WhatsNewData {
             datesSv = "25 dec 2026",
             releases = listOf(
                 ReleaseBlock(
+                    version = "2026.12.25 · v1.1.2",
+                    level = "Minor",
+                    notes = listOf(
+                        ReleaseNote(
+                            titleEn = "Animated Gym Demos & 1-Tap YouTube Guides",
+                            titleSv = "Animerade gymdemos & YouTube-guider",
+                            lineEn = "94 gym machines now animate back and forth between Start and Peak position right inside the app (tap to pause), plus a 1-tap YouTube video guide button for every single machine. Now you have zero excuses.",
+                            lineSv = "94 gymmaskiner animeras nu mellan start- och toppläge direkt i appen (tryck för att pausa), plus en YouTube-knapp för videoguidning på varje maskin. Nu har du inga ursäkter kvar.",
+                            whereEn = "Workouts > Any Machine",
+                            whereSv = "Träning > Valfritt redskap",
+                            major = true,
+                        ),
+                    ),
+                ),
+                ReleaseBlock(
                     version = "2026.12.25 · v1.1.1",
                     level = "Minor",
                     notes = listOf(
