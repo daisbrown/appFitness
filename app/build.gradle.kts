@@ -20,15 +20,15 @@ if (!hasReleaseKey && signingProps.values.any { it != null }) {
 fun signingProp(name: String) = signingProps.getValue(name)!!
 
 android {
-    namespace = "com.calorie.app"
+    namespace = "com.appfitness.android"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.calorie.app"
+        applicationId = "com.appfitness.android"
         minSdk = 31
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1"
+        versionCode = 1
+        versionName = "1.0"
     }
 
     signingConfigs {
