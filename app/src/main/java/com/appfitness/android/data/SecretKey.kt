@@ -76,6 +76,6 @@ object ApiKeyStore {
         sp(ctx).edit().remove(field(p)).apply()
     }
 
-    /** Key for display: start and end, the middle hidden. */
-    fun masked(key: String): String = if (key.length <= 16) "..." else key.take(10) + "..." + key.takeLast(4)
+    /** Key for display: only the last 4 characters visible. */
+    fun masked(key: String): String = if (key.length <= 4) "..." else "..." + key.takeLast(4)
 }

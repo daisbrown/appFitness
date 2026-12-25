@@ -129,6 +129,9 @@
     <string name="err_rate_limit">Too many requests in a row. Wait a minute and try again.</string>
     <string name="err_overloaded">The recognition service is overloaded right now. Try again in a minute.</string>
     <string name="err_network">No connection. Check the internet and try again.</string>
+    <string name="err_no_answer">No answer. Send again?</string>
+    <string name="retry_send_again">Send again (new request)</string>
+    <string name="pending_sending">Analyzing…</string>
     <string name="err_bad_answer">The answer came in an unexpected form. Try again or add a hint.</string>
 
     <string name="diary_days">By day</string>

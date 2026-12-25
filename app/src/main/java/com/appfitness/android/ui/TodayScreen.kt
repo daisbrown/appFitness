@@ -351,6 +351,7 @@ private fun PendingCard(a: MainActivity) {
                 val title = p.text.ifBlank { stringResource(R.string.way_photo) }
                 val (status, color) = when (p.state) {
                     Pending.READY -> stringResource(R.string.pending_ready) to MaterialTheme.colorScheme.primary
+                    Pending.SENDING -> stringResource(R.string.pending_sending) to MaterialTheme.colorScheme.primary
                     Pending.FAILED -> stringResource(R.string.failed_title) to CalColors.Warn
                     // A past time means the try is held back (Doze, no network), not that it is late.
                     else -> (if (p.nextTry <= System.currentTimeMillis()) stringResource(R.string.pending_soon)
@@ -358,7 +359,7 @@ private fun PendingCard(a: MainActivity) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 Column(
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().clickable(enabled = p.state != Pending.SENDING) {
                         if (p.state == Pending.READY) a.openPendingReview(p) else a.overlay = Overlay.Queued(p.id)
                     }.padding(vertical = 8.dp)
                 ) {

@@ -673,6 +673,7 @@ private fun failureText(f: AiFailure?, hasKey: Boolean, by: Recognizer?): String
     AiFailure.QUOTA_DAY -> stringResource(R.string.err_quota_day, (by ?: Recognizer.GEMINI_LITE).label)
     AiFailure.OVERLOADED -> stringResource(R.string.err_overloaded)
     AiFailure.NETWORK -> stringResource(R.string.err_network)
+    AiFailure.NO_ANSWER -> stringResource(R.string.err_no_answer)
     AiFailure.BAD_ANSWER -> stringResource(R.string.err_bad_answer)
     null -> null
 }
@@ -702,7 +703,7 @@ private fun Failed(a: MainActivity, o: Overlay.Failed) {
             // Back returns to the input with the text or photo kept, so it can be changed and sent again.
             FitRow { style ->
                 OutlinedButton(onClick = { a.closeOverlay() }) { Text(stringResource(R.string.back), maxLines = 1, style = style) }
-                o.retry?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.retry), maxLines = 1, style = style) } }
+                o.retry?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.retry_send_again), maxLines = 1, style = style) } }
             }
         }
     }

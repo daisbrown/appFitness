@@ -1,5 +1,6 @@
 package com.appfitness.android.ai
 
+import kotlinx.coroutines.launch
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
@@ -184,5 +185,30 @@ class GeminiFoodTest {
     fun networkFailure() {
         server.shutdown()
         expectFailure(AiFailure.NETWORK) { ai.recognizeText("суп", "English") }
+    }
+
+    @Test
+    fun readTimeoutReturnsNoAnswerAndSendsOnce() {
+        server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+        GeminiFood("test-key", server.url("/").toString().trimEnd('/'), timeoutSec = 1).use { shortAi ->
+            expectFailure(AiFailure.NO_ANSWER) { shortAi.recognizeText("суп", "English") }
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun cancelledCallerDoesNotStartASecondRequest() = kotlinx.coroutines.runBlocking {
+        val inFlight = InFlight<Int>(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val block: suspend () -> Int = { calls++; gate.await(); 7 }
+        val first = launch { inFlight.run("k", block).await() }
+        kotlinx.coroutines.delay(100)
+        first.cancel()
+        first.join()
+        val second = inFlight.run("k", block)
+        gate.complete(Unit)
+        assertEquals(7, second.await())
+        assertEquals(1, calls)
     }
 }

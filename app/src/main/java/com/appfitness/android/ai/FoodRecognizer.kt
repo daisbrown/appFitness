@@ -17,8 +17,10 @@ enum class AiFailure(val retryable: Boolean) {
     RATE_LIMIT(true),
     /** The service is overloaded or failed on its side (5xx, 529). */
     OVERLOADED(true),
-    /** No network or the connection dropped. */
+    /** No network before the request was sent. */
     NETWORK(true),
+    /** Request may have been sent, but no answer arrived. User decides whether to resend. */
+    NO_ANSWER(false),
     /** The model refused or the answer does not match the schema. */
     BAD_ANSWER(false),
     /**

@@ -10,6 +10,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
@@ -26,6 +28,7 @@ class GeminiFood(
     private val apiKey: String,
     baseUrl: String = BASE_URL,
     private val model: String = MODEL,
+    timeoutSec: Long = 60,
 ) : FoodRecognizer {
     companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com"
@@ -77,9 +80,10 @@ class GeminiFood(
     // The answer comes in one piece after the model is done (thinking included), and a photo
     // goes up over mobile data: OkHttp's 10 s read and write defaults are too short.
     private val http = OkHttpClient.Builder()
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(timeoutSec, TimeUnit.SECONDS)
+        .writeTimeout(timeoutSec, TimeUnit.SECONDS)
+        .callTimeout((timeoutSec * 3 / 2).coerceAtLeast(timeoutSec), TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
         .build()
 
     override fun recognizePhoto(jpeg: ByteArray, hint: String?, language: String): AiResponse = generate(
@@ -139,13 +143,15 @@ class GeminiFood(
         val resp: Response = try {
             http.newCall(req).execute()
         } catch (e: IOException) {
-            throw AiException(AiFailure.NETWORK, e.message, e)
+            val neverSent = e is UnknownHostException || e is ConnectException
+            throw AiException(if (neverSent) AiFailure.NETWORK else AiFailure.NO_ANSWER, e.message, e)
         }
         resp.use { r ->
             val text = try {
                 r.body?.string().orEmpty()
             } catch (e: IOException) {
-                throw AiException(AiFailure.NETWORK, e.message, e)
+                val neverSent = e is UnknownHostException || e is ConnectException
+                throw AiException(if (neverSent) AiFailure.NETWORK else AiFailure.NO_ANSWER, e.message, e)
             }
             if (r.isSuccessful) {
                 return try {

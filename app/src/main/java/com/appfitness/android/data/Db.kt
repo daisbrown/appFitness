@@ -139,6 +139,7 @@ data class Pending(
 ) {
     companion object {
         const val WAITING = "waiting"
+        const val SENDING = "sending"
         const val READY = "ready"
         const val FAILED = "failed"
     }
@@ -332,7 +333,14 @@ interface FoodDao {
     @Query("UPDATE pending SET state = 'failed', failure = :failure, detail = :detail WHERE id = :id")
     suspend fun pendingFailed(id: Long, failure: String?, detail: String?)
 
-    @Query("UPDATE pending SET attempts = :attempts, nextTry = :nextTry, failure = :failure, detail = :detail WHERE id = :id")
+    @Query("UPDATE pending SET state = 'sending' WHERE id = :id AND state = 'waiting'")
+    suspend fun pendingSending(id: Long)
+
+    /** Once per process start: a request with no known answer is never resent automatically. */
+    @Query("UPDATE pending SET state = 'failed', failure = 'NO_ANSWER' WHERE state = 'sending'")
+    suspend fun failStaleSending()
+
+    @Query("UPDATE pending SET state = 'waiting', attempts = :attempts, nextTry = :nextTry, failure = :failure, detail = :detail WHERE id = :id")
     suspend fun pendingRetry(id: Long, attempts: Int, nextTry: Long, failure: String, detail: String?)
 
     /** Not tried in this round because the service is down: wait with the one that was. */
@@ -342,7 +350,7 @@ interface FoodDao {
     /** Retry at once; a failed request gets a new retry window. */
     @Query(
         "UPDATE pending SET since = CASE WHEN state = 'failed' THEN :now ELSE since END, " +
-            "state = 'waiting', nextTry = :now WHERE id = :id AND state != 'ready'"
+            "state = 'waiting', nextTry = :now WHERE id = :id AND state NOT IN ('ready', 'sending')"
     )
     suspend fun pendingRetryNow(id: Long, now: Long)
 

@@ -48,6 +48,7 @@ import com.appfitness.android.R
 import com.appfitness.android.ai.AiException
 import com.appfitness.android.ai.AiFailure
 import com.appfitness.android.ai.AiQueue
+import com.appfitness.android.ai.AiRunner
 import com.appfitness.android.ai.AiRequest
 import com.appfitness.android.ai.Photo
 import com.appfitness.android.data.AiKeys
@@ -644,29 +645,44 @@ class MainActivity : ComponentActivity() {
                     overlay = Overlay.Failed(AiFailure.BAD_KEY, null, back, by = prefs.recognizer)
                     return@launch
                 }
-                // No key but a cached answer: ask() returns it without a request.
-                val a = AiQueue.ask(this@MainActivity, keys, req)
-                val fallbackNote = a.by?.let { by ->
-                    a.skipped.firstOrNull()?.let { s -> fallbackNote(by, s.by, (s.error as? AiException)?.failure) }
-                }
-                overlay = if (a.result.items.isEmpty()) {
-                    Overlay.Failed(null, a.result.note ?: getString(R.string.ai_nothing), back)
+                // Run in app scope so Back/recreate never cancels a paid request.
+                val t = AiRunner.askTracked(applicationContext, keys, req, day, defaultMeal().key).await()
+                val a = t.answer
+                if (a != null) {
+                    val fallbackNote = a.by?.let { by ->
+                        a.skipped.firstOrNull()?.let { s -> fallbackNote(by, s.by, (s.error as? AiException)?.failure) }
+                    }
+                    overlay = if (a.result.items.isEmpty()) {
+                        Overlay.Failed(null, a.result.note ?: getString(R.string.ai_nothing), back)
+                    } else {
+                        Overlay.Review(
+                            a.result.items.map { ReviewItem(it.draft, it.confidence) }, req.source, a.result.note, req.jpeg,
+                            fromCache = a.fromCache, askAgain = askAgain,
+                            // A label of a product scanned and not found: one item is that product.
+                            barcode = scanCode?.takeIf { a.result.items.size == 1 },
+                            pendingId = t.rowId,
+                            fallbackNote = fallbackNote,
+                        )
+                    }
                 } else {
-                    Overlay.Review(
-                        a.result.items.map { ReviewItem(it.draft, it.confidence) }, req.source, a.result.note, req.jpeg,
-                        fromCache = a.fromCache, askAgain = askAgain,
-                        // A label of a product scanned and not found: one item is that product.
-                        barcode = scanCode?.takeIf { a.result.items.size == 1 },
-                        fallbackNote = fallbackNote,
-                    )
-                }
-            } catch (e: AiException) {
-                if (e.failure == AiFailure.BAD_KEY) e.by?.let { prefs.setKeyStatus(it.provider, Prefs.KEY_BAD) }
-                overlay = if (e.failure.retryable) {
-                    Overlay.Queued(AiQueue.enqueue(this@MainActivity, req, day, defaultMeal().key, e.failure, e.message))
-                } else {
-                    val retry = if (e.failure == AiFailure.BAD_ANSWER) ({ runAi(req, back, askAgain) }) else null
-                    Overlay.Failed(e.failure, e.message, back, retry, e.by ?: prefs.recognizer)
+                    val e = t.error ?: AiException(AiFailure.BAD_ANSWER)
+                    if (e.failure == AiFailure.BAD_KEY) e.by?.let { prefs.setKeyStatus(it.provider, Prefs.KEY_BAD) }
+                    overlay = when {
+                        e.failure.retryable && t.rowId != null -> Overlay.Queued(t.rowId)
+                        e.failure == AiFailure.NO_ANSWER -> {
+                            val retry: () -> Unit = {
+                                lifecycleScope.launch {
+                                    t.rowId?.let { AiQueue.delete(applicationContext, it) }
+                                    runAi(req, back, askAgain)
+                                }
+                            }
+                            Overlay.Failed(e.failure, e.message, back, retry, e.by ?: prefs.recognizer)
+                        }
+                        else -> {
+                            val retry = if (e.failure == AiFailure.BAD_ANSWER) ({ runAi(req, back, askAgain) }) else null
+                            Overlay.Failed(e.failure, e.message, back, retry, e.by ?: prefs.recognizer)
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

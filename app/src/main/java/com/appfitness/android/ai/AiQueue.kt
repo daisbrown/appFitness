@@ -198,9 +198,10 @@ class AiQueueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             return 0
         }
         val req = AiRequest(Source.byKey(p.source), p.text, p.language, jpeg, p.cacheKey, p.useCache)
+        dao.pendingSending(p.id)
         try {
             val swapBusy = Retry.swapBusy(p.attempts, p.failure == AiFailure.OVERLOADED.name)
-            val a = AiQueue.ask(ctx, keys, req, swapBusy)
+            val a = AiRunner.ask(ctx, keys, req, swapBusy).await()
             val fallback = a.by?.let { by ->
                 a.skipped.firstOrNull()?.let { s -> Fallback(by, s.by, (s.error as? AiException)?.failure?.name ?: "").encode() }
             }
@@ -208,6 +209,11 @@ class AiQueueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             else dao.pendingReady(p.id, a.json, fallback)
         } catch (e: AiException) {
             val now = System.currentTimeMillis()
+            if (e.failure == AiFailure.QUOTA_DAY) {
+                val next = Retry.nextQuotaResetMs(now)
+                dao.pendingRetry(p.id, p.attempts + 1, next, e.failure.name, e.message)
+                return next
+            }
             if (e.failure.retryable && !Retry.giveUp(p.since, now)) {
                 val next = now + Retry.delayMs(p.attempts + 1)
                 dao.pendingRetry(p.id, p.attempts + 1, next, e.failure.name, e.message)
