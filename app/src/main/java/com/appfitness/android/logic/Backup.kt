@@ -3,7 +3,12 @@ package com.appfitness.android.logic
 import com.appfitness.android.data.DayTarget
 import com.appfitness.android.data.Dish
 import com.appfitness.android.data.Entry
+import com.appfitness.android.data.MealPlan
+import com.appfitness.android.data.MoodLog
+import com.appfitness.android.data.UserMachine
+import com.appfitness.android.data.WaterLog
 import com.appfitness.android.data.WeightMark
+import com.appfitness.android.data.WorkoutLog
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -45,6 +50,12 @@ data class BackupData(
     val targets: List<DayTarget> = emptyList(),
     /** Dish thumbnails by dish id (format 3). */
     val photos: Map<String, ByteArray> = emptyMap(),
+    /** Tracker tables (format 4). */
+    val waterLogs: List<WaterLog> = emptyList(),
+    val workoutLogs: List<WorkoutLog> = emptyList(),
+    val userMachines: List<UserMachine> = emptyList(),
+    val moodLogs: List<MoodLog> = emptyList(),
+    val mealPlans: List<MealPlan> = emptyList(),
 )
 
 enum class BackupError {
@@ -66,6 +77,11 @@ data class BackupMerge(
     val skippedEntries: Int,
     /** Thumbnails of new dishes and of existing ones that have none. */
     val photos: Map<String, ByteArray> = emptyMap(),
+    val waterLogs: List<WaterLog> = emptyList(),
+    val workoutLogs: List<WorkoutLog> = emptyList(),
+    val userMachines: List<UserMachine> = emptyList(),
+    val moodLogs: List<MoodLog> = emptyList(),
+    val mealPlans: List<MealPlan> = emptyList(),
 )
 
 /**
@@ -76,7 +92,7 @@ data class BackupMerge(
  */
 object Backup {
     const val APP = "calorie"
-    const val FORMAT = 3
+    const val FORMAT = 4
     /** Byte order mark: Excel needs it to read UTF-8, and a file edited on Windows may start with it. */
     private const val BOM = 0xFEFF.toChar()
 
@@ -115,6 +131,7 @@ object Backup {
                 .put("fat", e.fat)
                 .put("carbs", e.carbs)
                 .put("source", e.source)
+                .apply { e.sugar?.let { put("sugar", it) } }
         }))
         root.put("weights", JSONArray(d.weights.map { w ->
             JSONObject().put("date", LocalDate.ofEpochDay(w.day).toString()).put("kg", w.kg)
@@ -131,12 +148,66 @@ object Backup {
                 .put("lastUsed", x.lastUsed)
                 .put("favorite", x.favorite)
                 .apply {
+                    x.sugar?.let { put("sugar100", it) }
                     x.barcode?.let { put("barcode", it) }
                     d.photos[x.id]?.let { put("photo", Base64.getEncoder().encodeToString(it)) }
                 }
         }))
         root.put("targets", JSONArray(d.targets.map { t ->
-            JSONObject().put("date", LocalDate.ofEpochDay(t.day).toString()).put("kcal", t.kcal)
+            JSONObject()
+                .put("date", LocalDate.ofEpochDay(t.day).toString())
+                .put("kcal", t.kcal)
+                .put("proteinG", t.proteinG)
+                .put("fatG", t.fatG)
+                .put("carbsG", t.carbsG)
+                .put("waterMl", t.waterMl)
+        }))
+        root.put("waterLogs", JSONArray(d.waterLogs.map { w ->
+            JSONObject().put("date", LocalDate.ofEpochDay(w.day).toString()).put("ts", w.ts).put("ml", w.ml)
+        }))
+        root.put("workoutLogs", JSONArray(d.workoutLogs.map { w ->
+            JSONObject()
+                .put("date", LocalDate.ofEpochDay(w.day).toString())
+                .put("ts", w.ts)
+                .put("exerciseId", w.exerciseId)
+                .put("name", w.name)
+                .put("category", w.category)
+                .put("durationMin", w.durationMin)
+                .put("intensity", w.intensity)
+                .put("bodyKg", w.bodyKg)
+                .put("kcal", w.kcal)
+                .put("kcalEdited", w.kcalEdited)
+                .apply {
+                    w.mode?.let { put("mode", it) }
+                    w.speedKmh?.let { put("speedKmh", it) }
+                    w.inclinePct?.let { put("inclinePct", it) }
+                    w.sets?.let { put("sets", it) }
+                    w.reps?.let { put("reps", it) }
+                    w.loadKg?.let { put("loadKg", it) }
+                }
+        }))
+        root.put("userMachines", JSONArray(d.userMachines.map { m ->
+            JSONObject()
+                .put("exerciseId", m.exerciseId)
+                .put("bookmarked", m.bookmarked)
+                .apply {
+                    m.note?.let { put("note", it) }
+                    m.lastUsed?.let { put("lastUsed", it) }
+                }
+        }))
+        root.put("moodLogs", JSONArray(d.moodLogs.map { m ->
+            JSONObject()
+                .put("date", LocalDate.ofEpochDay(m.day).toString())
+                .put("ts", m.ts)
+                .put("mood", m.mood)
+                .put("stress", m.stress)
+                .apply { m.note?.let { put("note", it) } }
+        }))
+        root.put("mealPlans", JSONArray(d.mealPlans.map { p ->
+            JSONObject()
+                .put("createdAt", p.createdAt)
+                .put("inputHash", p.inputHash)
+                .put("json", p.json)
         }))
         return root.toString(1)
     }
@@ -169,6 +240,7 @@ object Backup {
                 fat = num(o, "fat") ?: 0.0,
                 carbs = num(o, "carbs") ?: 0.0,
                 source = o.optString("source"),
+                sugar = if (o.has("sugar") && !o.isNull("sugar")) num(o, "sugar") else null,
             )
         }
         val weights = objects(root, "weights").mapNotNull { o ->
@@ -198,13 +270,76 @@ object Backup {
                 lastUsed = o.optLong("lastUsed", 0),
                 favorite = o.optBoolean("favorite", false),
                 barcode = o.optString("barcode").trim().takeIf { it.isNotEmpty() && !o.isNull("barcode") },
+                sugar = if (o.has("sugar100") && !o.isNull("sugar100")) num(o, "sugar100") else null,
             )
         }.distinctBy { it.id }
         val targets = objects(root, "targets").mapNotNull { o ->
             val day = date(o, "date") ?: return@mapNotNull null
             val kcal = o.optInt("kcal", 0).takeIf { it > 0 } ?: return@mapNotNull null
-            DayTarget(day, kcal)
+            DayTarget(
+                day = day,
+                kcal = kcal,
+                proteinG = o.optInt("proteinG", 0).coerceAtLeast(0),
+                fatG = o.optInt("fatG", 0).coerceAtLeast(0),
+                carbsG = o.optInt("carbsG", 0).coerceAtLeast(0),
+                waterMl = o.optInt("waterMl", 0).coerceAtLeast(0),
+            )
         }.distinctBy { it.day }
+        val waterLogs = objects(root, "waterLogs").mapNotNull { o ->
+            val day = date(o, "date") ?: return@mapNotNull null
+            val ml = o.optInt("ml", 0).takeIf { it > 0 } ?: return@mapNotNull null
+            WaterLog(id = 0, ts = o.optLong("ts", 0), day = day, ml = ml)
+        }
+        val workoutLogs = objects(root, "workoutLogs").mapNotNull { o ->
+            val day = date(o, "date") ?: return@mapNotNull null
+            val exerciseId = o.optString("exerciseId").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val durationMin = o.optInt("durationMin", 0).takeIf { it > 0 } ?: return@mapNotNull null
+            WorkoutLog(
+                id = 0,
+                ts = o.optLong("ts", 0),
+                day = day,
+                exerciseId = exerciseId,
+                name = o.optString("name"),
+                category = o.optString("category"),
+                durationMin = durationMin,
+                intensity = o.optString("intensity"),
+                mode = o.optString("mode").takeIf { it.isNotEmpty() && !o.isNull("mode") },
+                speedKmh = if (o.has("speedKmh") && !o.isNull("speedKmh")) num(o, "speedKmh") else null,
+                inclinePct = if (o.has("inclinePct") && !o.isNull("inclinePct")) num(o, "inclinePct") else null,
+                sets = if (o.has("sets") && !o.isNull("sets")) o.optInt("sets") else null,
+                reps = if (o.has("reps") && !o.isNull("reps")) o.optInt("reps") else null,
+                loadKg = if (o.has("loadKg") && !o.isNull("loadKg")) num(o, "loadKg") else null,
+                bodyKg = num(o, "bodyKg") ?: 0.0,
+                kcal = o.optInt("kcal", 0).coerceAtLeast(0),
+                kcalEdited = o.optBoolean("kcalEdited", false),
+            )
+        }
+        val userMachines = objects(root, "userMachines").mapNotNull { o ->
+            val id = o.optString("exerciseId").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            UserMachine(
+                exerciseId = id,
+                bookmarked = o.optBoolean("bookmarked", false),
+                note = o.optString("note").takeIf { it.isNotEmpty() && !o.isNull("note") },
+                lastUsed = if (o.has("lastUsed") && !o.isNull("lastUsed")) o.optLong("lastUsed") else null,
+            )
+        }.distinctBy { it.exerciseId }
+        val moodLogs = objects(root, "moodLogs").mapNotNull { o ->
+            val day = date(o, "date") ?: return@mapNotNull null
+            val mood = o.optInt("mood", 0).takeIf { it in 1..5 } ?: return@mapNotNull null
+            val stress = o.optInt("stress", 0).takeIf { it in 1..5 } ?: return@mapNotNull null
+            MoodLog(
+                day = day,
+                ts = o.optLong("ts", 0),
+                mood = mood,
+                stress = stress,
+                note = o.optString("note").takeIf { it.isNotEmpty() && !o.isNull("note") },
+            )
+        }.distinctBy { it.day }
+        val mealPlans = objects(root, "mealPlans").mapNotNull { o ->
+            val hash = o.optString("inputHash").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val json = o.optString("json").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            MealPlan(id = 0, createdAt = o.optLong("createdAt", 0), inputHash = hash, json = json)
+        }
         val profile = root.optJSONObject("profile")?.let { p ->
             ProfileData(
                 sex = p.optString("sex").takeIf { it.isNotEmpty() && !p.isNull("sex") },
@@ -221,7 +356,7 @@ object Backup {
                 theme = p.optString("theme"),
             )
         }
-        return BackupData(root.optLong("exported", 0), profile, entries, weights, dishes, targets, photos)
+        return BackupData(root.optLong("exported", 0), profile, entries, weights, dishes, targets, photos, waterLogs, workoutLogs, userMachines, moodLogs, mealPlans)
     }
 
     /**
@@ -244,6 +379,11 @@ object Backup {
         // A barcode already on one of our dishes stays there: adding must not change what is here.
         val ownBarcodes = have.dishes.mapNotNull { d -> d.barcode?.let { it to d.id } }.toMap()
         fun free(d: Dish): Dish = if (d.barcode != null && ownBarcodes[d.barcode].let { it != null && it != d.id }) d.copy(barcode = null) else d
+        val waterKeys = have.waterLogs.map { it.ts to it.ml }.toSet()
+        val workoutKeys = have.workoutLogs.map { it.ts to it.exerciseId }.toSet()
+        val machineIds = have.userMachines.map { it.exerciseId }.toSet()
+        val moodDays = have.moodLogs.map { it.day }.toSet()
+        val planKeys = have.mealPlans.map { it.createdAt to it.inputHash }.toSet()
         return BackupMerge(
             entries = entries,
             weights = add.weights.filter { it.day !in days },
@@ -254,6 +394,11 @@ object Backup {
             targets = add.targets.filter { it.day !in targetDays },
             skippedEntries = add.entries.size - entries.size,
             photos = add.photos.filterKeys { it !in have.photos && add.dishes.any { d -> d.id == it } },
+            waterLogs = add.waterLogs.filter { (it.ts to it.ml) !in waterKeys },
+            workoutLogs = add.workoutLogs.filter { (it.ts to it.exerciseId) !in workoutKeys },
+            userMachines = add.userMachines.filter { it.exerciseId !in machineIds },
+            moodLogs = add.moodLogs.filter { it.day !in moodDays },
+            mealPlans = add.mealPlans.filter { (it.createdAt to it.inputHash) !in planKeys },
         )
     }
 

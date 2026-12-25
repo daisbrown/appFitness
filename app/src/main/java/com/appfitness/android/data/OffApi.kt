@@ -25,13 +25,13 @@ object OffApi {
     suspend fun find(ctx: Context, barcode: String): Product? {
         val dao = FoodDb.get(ctx).dao()
         dao.product(barcode)?.let { c ->
-            return Product(c.barcode, c.name, c.brand, Nutrients(c.kcal, c.protein, c.fat, c.carbs), c.servingG)
+            return Product(c.barcode, c.name, c.brand, Nutrients(c.kcal, c.protein, c.fat, c.carbs, c.sugar), c.servingG)
         }
         val lang = Locale.getDefault().language
         val json = withContext(Dispatchers.IO) { fetch(barcode, lang) } ?: return null
         val p = OffParser.parse(barcode, json, lang) ?: return null
         dao.putProduct(
-            CachedProduct(p.barcode, p.name, p.brand, p.per100.kcal, p.per100.protein, p.per100.fat, p.per100.carbs, p.servingG, System.currentTimeMillis())
+            CachedProduct(p.barcode, p.name, p.brand, p.per100.kcal, p.per100.protein, p.per100.fat, p.per100.carbs, p.servingG, System.currentTimeMillis(), p.per100.sugar)
         )
         return p
     }

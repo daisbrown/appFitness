@@ -7,20 +7,21 @@ import java.security.MessageDigest
  * normalization can be unit tested.
  */
 object Keys {
+    const val PROMPT_VERSION = "1"
     private val SPACES = Regex("\\s+")
 
     /** One library dish per name: case and extra spaces do not matter. */
     fun dish(name: String): String = name.trim().lowercase().replace(SPACES, " ")
 
     /**
-     * Key of a photo answer: the prepared JPEG bytes, the hint and the answer language.
+     * Key of a photo answer: the prepared JPEG bytes, the hint, answer language, and prompt version.
      * The same gallery picture with the same hint gets the same answer, without a request.
      */
     fun photo(jpeg: ByteArray, hint: String?, language: String): String =
-        sha256("photo", language, text(hint ?: "")) { it.update(jpeg) }
+        sha256("photo", PROMPT_VERSION, language, text(hint ?: "")) { it.update(jpeg) }
 
     /** Key of a text description answer: "Borscht  and bread" and "borscht and bread" are the same. */
-    fun description(description: String, language: String): String = sha256("text", language, text(description))
+    fun description(description: String, language: String): String = sha256("text", PROMPT_VERSION, language, text(description))
 
     private fun text(s: String) = s.trim().lowercase().replace(SPACES, " ")
 

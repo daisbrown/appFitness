@@ -23,9 +23,15 @@ object BackupStore {
     private const val MAX_BYTES = 50L * 1024 * 1024
 
     suspend fun snapshot(ctx: Context): BackupData {
-        val dao = FoodDb.get(ctx).dao()
+        val db = FoodDb.get(ctx)
+        val dao = db.dao()
+        val tracker = db.tracker()
         val photos = dao.allDishPhotos().associate { it.id to it.jpeg }
-        return BackupData(System.currentTimeMillis(), Prefs(ctx).profile, dao.allEntries(), dao.allWeights(), dao.allDishes(), dao.allDayTargets(), photos)
+        return BackupData(
+            System.currentTimeMillis(), Prefs(ctx).profile,
+            dao.allEntries(), dao.allWeights(), dao.allDishes(), dao.allDayTargets(), photos,
+            tracker.allWater(), tracker.allWorkouts(), tracker.allMachines(), tracker.allMoods(), tracker.allMealPlans(),
+        )
     }
 
     suspend fun exportJson(ctx: Context, uri: Uri) {
@@ -62,15 +68,27 @@ object BackupStore {
      */
     suspend fun import(ctx: Context, add: BackupData, replace: Boolean): ImportResult {
         val prefs = Prefs(ctx)
-        val dao = FoodDb.get(ctx).dao()
+        val db = FoodDb.get(ctx)
+        val dao = db.dao()
+        val tracker = db.tracker()
         val result = if (replace) {
             val ids = add.dishes.map { it.id }.toSet()
             val photos = add.photos.filterKeys { it in ids }.map { (id, jpeg) -> DishPhoto(id, jpeg) }
             dao.importBackup(true, add.entries, add.weights, add.dishes, add.targets, photos)
+            tracker.clearWater(); tracker.addWaterAll(add.waterLogs)
+            tracker.clearWorkouts(); tracker.addWorkoutsAll(add.workoutLogs)
+            tracker.clearMachines(); tracker.putMachines(add.userMachines)
+            tracker.clearMoods(); tracker.putMoods(add.moodLogs)
+            tracker.clearMealPlans(); tracker.addMealPlans(add.mealPlans)
             ImportResult(add.entries.size, add.weights.size, add.dishes.size, 0, add.profile != null)
         } else {
             val m = Backup.merge(snapshot(ctx), add)
             dao.importBackup(false, m.entries, m.weights, m.dishes, m.targets, m.photos.map { (id, jpeg) -> DishPhoto(id, jpeg) })
+            if (m.waterLogs.isNotEmpty()) tracker.addWaterAll(m.waterLogs)
+            if (m.workoutLogs.isNotEmpty()) tracker.addWorkoutsAll(m.workoutLogs)
+            if (m.userMachines.isNotEmpty()) tracker.putMachines(m.userMachines)
+            if (m.moodLogs.isNotEmpty()) tracker.putMoods(m.moodLogs)
+            if (m.mealPlans.isNotEmpty()) tracker.addMealPlans(m.mealPlans)
             ImportResult(m.entries.size, m.weights.size, m.dishes.size, m.skippedEntries, add.profile != null && prefs.profile.isEmpty)
         }
         if (result.profile) prefs.profile = add.profile!!

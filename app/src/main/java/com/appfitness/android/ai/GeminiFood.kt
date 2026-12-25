@@ -59,6 +59,7 @@ class GeminiFood(
                                         .put("protein_g", num("Protein in the portion, g"))
                                         .put("fat_g", num("Fat in the portion, g"))
                                         .put("carbs_g", num("Carbohydrates in the portion, g"))
+                                        .put("sugar_g", num("Total sugars in the portion, g (omit if unknown)"))
                                         // The reference ties enum to "Type.STRING with enum format".
                                         .put(
                                             "confidence",

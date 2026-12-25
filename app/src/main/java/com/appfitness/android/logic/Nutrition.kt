@@ -2,14 +2,31 @@ package com.appfitness.android.logic
 
 import kotlin.math.roundToInt
 
-/** Nutrition values: kcal and grams of protein, fat and carbs. */
-data class Nutrients(val kcal: Double, val protein: Double, val fat: Double, val carbs: Double) {
-    operator fun plus(o: Nutrients) = Nutrients(kcal + o.kcal, protein + o.protein, fat + o.fat, carbs + o.carbs)
+/** Nutrition values: kcal and grams of protein, fat, carbs, and optional total sugar. */
+data class Nutrients(
+    val kcal: Double,
+    val protein: Double,
+    val fat: Double,
+    val carbs: Double,
+    val sugar: Double? = null,
+) {
+    operator fun plus(o: Nutrients) = Nutrients(
+        kcal + o.kcal,
+        protein + o.protein,
+        fat + o.fat,
+        carbs + o.carbs,
+        when {
+            sugar == null && o.sugar == null -> null
+            sugar == null -> o.sugar
+            o.sugar == null -> sugar
+            else -> sugar + o.sugar
+        },
+    )
 
-    operator fun times(k: Double) = Nutrients(kcal * k, protein * k, fat * k, carbs * k)
+    operator fun times(k: Double) = Nutrients(kcal * k, protein * k, fat * k, carbs * k, sugar?.let { it * k })
 
     companion object {
-        val ZERO = Nutrients(0.0, 0.0, 0.0, 0.0)
+        val ZERO = Nutrients(0.0, 0.0, 0.0, 0.0, null)
     }
 }
 

@@ -36,7 +36,13 @@ object OffParser {
         val serving = num(p, "serving_quantity")?.takeIf { it > 0 && servingInGrams(p) }
         return Product(
             barcode, name, brand,
-            Nutrients(kcal, num(n, "proteins_100g") ?: 0.0, num(n, "fat_100g") ?: 0.0, num(n, "carbohydrates_100g") ?: 0.0),
+            Nutrients(
+                kcal,
+                num(n, "proteins_100g") ?: 0.0,
+                num(n, "fat_100g") ?: 0.0,
+                num(n, "carbohydrates_100g") ?: 0.0,
+                num(n, "sugars_100g"),
+            ),
             serving,
             p.optJSONArray("categories_tags")?.let { a -> CookedGuess.kindOfCategories((0 until a.length()).map { a.optString(it) }) },
         )

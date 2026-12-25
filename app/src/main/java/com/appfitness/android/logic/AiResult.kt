@@ -30,9 +30,11 @@ object AiParser {
                 val o = arr.optJSONObject(i) ?: continue
                 val name = o.optString("name").trim()
                 val kcal = num(o, "kcal")
-                if (name.isEmpty() || kcal == null) continue
-                val grams = num(o, "grams")?.takeIf { it > 0 } ?: 0.0
-                val portion = Nutrients(kcal, pos(o, "protein_g"), pos(o, "fat_g"), pos(o, "carbs_g"))
+                if (name.isEmpty() || kcal == null || !kcal.isFinite() || kcal > 10_000.0) continue
+                val grams = num(o, "grams")?.takeIf { it > 0 && it.isFinite() } ?: 0.0
+                if (grams > 5_000.0) continue
+                val sugar = if (o.has("sugar_g") && !o.isNull("sugar_g")) num(o, "sugar_g")?.takeIf { it.isFinite() && it <= 5_000.0 } else null
+                val portion = Nutrients(kcal, pos(o, "protein_g"), pos(o, "fat_g"), pos(o, "carbs_g"), sugar)
                 val conf = when (o.optString("confidence").lowercase()) {
                     "high" -> Confidence.HIGH
                     "low" -> Confidence.LOW
@@ -45,14 +47,14 @@ object AiParser {
         return AiResult(items, note)
     }
 
-    private fun pos(o: JSONObject, key: String): Double = num(o, key)?.takeIf { it > 0 } ?: 0.0
+    private fun pos(o: JSONObject, key: String): Double = num(o, key)?.takeIf { it > 0 && it.isFinite() } ?: 0.0
 
-    /** Non-negative number from a field: a number or a string starting with one. */
+    /** Non-negative finite number from a field: a number or a string starting with one. */
     private fun num(o: JSONObject, key: String): Double? = when (val v = o.opt(key)) {
         is Number -> v.toDouble()
         is String -> LEADING_NUMBER.find(v)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
         else -> null
-    }?.takeIf { !it.isNaN() && it >= 0 }
+    }?.takeIf { it.isFinite() && it >= 0 }
 }
 
 /**

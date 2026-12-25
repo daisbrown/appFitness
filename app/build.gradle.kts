@@ -70,6 +70,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 gradle.taskGraph.whenReady {
     if (!hasReleaseKey && allTasks.any { it.name == "packageRelease" }) {
         logger.warn("Release signing properties are not set: the release APK is signed with the debug key")

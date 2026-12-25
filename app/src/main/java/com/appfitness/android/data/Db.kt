@@ -14,7 +14,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
-import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.appfitness.android.logic.FoodDraft
 import com.appfitness.android.logic.Keys
@@ -40,8 +39,9 @@ data class Entry(
     val carbs: Double,
     /** Where the entry came from: Source.key. */
     val source: String,
+    val sugar: Double? = null,
 ) {
-    val nutrients: Nutrients get() = Nutrients(kcal, protein, fat, carbs)
+    val nutrients: Nutrients get() = Nutrients(kcal, protein, fat, carbs, sugar)
 
     /** Draft for re-adding or editing: values back per 100 g. */
     fun toDraft(): FoodDraft = FoodDraft.fromPortion(name, grams, nutrients)
@@ -57,7 +57,14 @@ data class WeightMark(@PrimaryKey val day: Long, val kg: Double)
  * the fact. Today's row is rewritten while the day lasts; the last value stays.
  */
 @Entity(tableName = "day_target")
-data class DayTarget(@PrimaryKey val day: Long, val kcal: Int)
+data class DayTarget(
+    @PrimaryKey val day: Long,
+    val kcal: Int,
+    val proteinG: Int = 0,
+    val fatG: Int = 0,
+    val carbsG: Int = 0,
+    val waterMl: Int = 0,
+)
 
 /** Product found by barcode: no second network trip. */
 @Entity(tableName = "product")
@@ -71,6 +78,7 @@ data class CachedProduct(
     val carbs: Double,
     val servingG: Double?,
     val ts: Long,
+    val sugar: Double? = null,
 )
 
 /**
@@ -92,8 +100,9 @@ data class Dish(
     val lastUsed: Long,
     val favorite: Boolean,
     val barcode: String? = null,
+    val sugar: Double? = null,
 ) {
-    fun toDraft(): FoodDraft = FoodDraft(name, lastGrams, Nutrients(kcal, protein, fat, carbs))
+    fun toDraft(): FoodDraft = FoodDraft(name, lastGrams, Nutrients(kcal, protein, fat, carbs, sugar))
 }
 
 /**
@@ -145,7 +154,15 @@ data class Pending(
     }
 }
 
-data class DayTotal(val day: Long, val kcal: Double, val protein: Double, val fat: Double, val carbs: Double)
+data class DayTotal(
+    val day: Long,
+    val kcal: Double,
+    val protein: Double,
+    val fat: Double,
+    val carbs: Double,
+    val sugar: Double? = null,
+    val sugarMissing: Int = 0,
+)
 
 @Dao
 interface FoodDao {
@@ -162,7 +179,8 @@ interface FoodDao {
     suspend fun delete(e: Entry)
 
     @Query(
-        "SELECT day, SUM(kcal) AS kcal, SUM(protein) AS protein, SUM(fat) AS fat, SUM(carbs) AS carbs " +
+        "SELECT day, SUM(kcal) AS kcal, SUM(protein) AS protein, SUM(fat) AS fat, SUM(carbs) AS carbs, " +
+            "SUM(sugar) AS sugar, COUNT(*) - COUNT(sugar) AS sugarMissing " +
             "FROM entry WHERE day >= :from AND day <= :to GROUP BY day ORDER BY day DESC"
     )
     fun totals(from: Long, to: Long): Flow<List<DayTotal>>
@@ -250,7 +268,7 @@ interface FoodDao {
             val key = Keys.dish(d.name)
             val old = dish(key)
             val p = d.per100
-            putDish(Dish(key, d.name.trim(), p.kcal, p.protein, p.fat, p.carbs, d.grams, (old?.uses ?: 0) + 1, now, old?.favorite ?: false, old?.barcode))
+            putDish(Dish(key, d.name.trim(), p.kcal, p.protein, p.fat, p.carbs, d.grams, (old?.uses ?: 0) + 1, now, old?.favorite ?: false, old?.barcode, p.sugar))
             // Eaten, not prepared: a photo only fills an empty place, it does not replace a chosen one.
             attach(key, extra, replacePhoto = false)
         }
@@ -267,7 +285,7 @@ interface FoodDao {
             val old = dish(key)
             val p = d.per100
             putDish(
-                Dish(key, d.name.trim(), p.kcal, p.protein, p.fat, p.carbs, d.grams, old?.uses ?: 0, old?.lastUsed ?: now, old?.favorite ?: false, old?.barcode)
+                Dish(key, d.name.trim(), p.kcal, p.protein, p.fat, p.carbs, d.grams, old?.uses ?: 0, old?.lastUsed ?: now, old?.favorite ?: false, old?.barcode, p.sugar)
             )
             attach(key, extra, replacePhoto = true)
         }
@@ -463,56 +481,47 @@ interface FoodDao {
 }
 
 @Database(
-    entities = [Entry::class, WeightMark::class, CachedProduct::class, Dish::class, AiCached::class, Pending::class, DayTarget::class, DishPhoto::class],
-    version = 4,
-    exportSchema = false,
+    entities = [
+        Entry::class, WeightMark::class, CachedProduct::class, Dish::class, AiCached::class,
+        Pending::class, DayTarget::class, DishPhoto::class,
+        WaterLog::class, WorkoutLog::class, UserMachine::class, MoodLog::class, MealPlan::class,
+    ],
+    version = 1,
+    exportSchema = true,
 )
 abstract class FoodDb : RoomDatabase() {
     abstract fun dao(): FoodDao
+    abstract fun tracker(): TrackerDao
 
     companion object {
         @Volatile private var instance: FoodDb? = null
 
-        /** v2: the retry queue for AI requests. SQL copied from the generated FoodDb_Impl. */
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(PENDING_SQL)
+        val STARTER_MACHINES = listOf(
+            "walking",
+            "incline-treadmill-walk",
+            "treadmill-running",
+            "leg-press",
+            "leg-extension",
+            "seated-leg-curl",
+            "lat-pulldown",
+            "machine-shoulder-press",
+            "machine-seated-crunch",
+        )
+
+        private val seedCallback = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                for (id in STARTER_MACHINES) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO user_machine (exerciseId, bookmarked, note, lastUsed) VALUES (?, 1, NULL, NULL)",
+                        arrayOf(id),
+                    )
+                }
             }
         }
 
-        /** v3: the target of each day. SQL copied from the generated FoodDb_Impl. */
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(DAY_TARGET_SQL)
-            }
-        }
-
-        /** v4: barcode of a library dish and dish thumbnails. SQL copied from the generated FoodDb_Impl. */
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `dish` ADD COLUMN `barcode` TEXT")
-                db.execSQL(DISH_BARCODE_INDEX_SQL)
-                db.execSQL(DISH_PHOTO_SQL)
-            }
-        }
-
-        private const val DISH_BARCODE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS `index_dish_barcode` ON `dish` (`barcode`)"
-        private const val DISH_PHOTO_SQL =
-            "CREATE TABLE IF NOT EXISTS `dish_photo` (`id` TEXT NOT NULL, `jpeg` BLOB NOT NULL, PRIMARY KEY(`id`))"
-
-        private const val DAY_TARGET_SQL =
-            "CREATE TABLE IF NOT EXISTS `day_target` (`day` INTEGER NOT NULL, `kcal` INTEGER NOT NULL, PRIMARY KEY(`day`))"
-
-        private const val PENDING_SQL = "CREATE TABLE IF NOT EXISTS `pending` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
-            "`day` INTEGER NOT NULL, `meal` TEXT NOT NULL, `source` TEXT NOT NULL, `text` TEXT NOT NULL, " +
-            "`language` TEXT NOT NULL, `cacheKey` TEXT NOT NULL, `useCache` INTEGER NOT NULL, `state` TEXT NOT NULL, " +
-            "`attempts` INTEGER NOT NULL, `since` INTEGER NOT NULL, `nextTry` INTEGER NOT NULL, " +
-            "`failure` TEXT, `detail` TEXT, `json` TEXT)"
-
-        // Migrations are written by hand: any schema change - bump version and add a Migration.
         fun get(context: Context): FoodDb = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, FoodDb::class.java, "food.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            instance ?: Room.databaseBuilder(context.applicationContext, FoodDb::class.java, "appfitness.db")
+                .addCallback(seedCallback)
                 .build().also { instance = it }
         }
     }

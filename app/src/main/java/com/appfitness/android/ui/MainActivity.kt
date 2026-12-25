@@ -801,7 +801,7 @@ class MainActivity : ComponentActivity() {
                 dao.insert(
                     items.mapIndexed { i, d ->
                         val t = d.total
-                        Entry(0, now + i, day, meal.key, d.name, d.grams, t.kcal, t.protein, t.fat, t.carbs, source.key)
+                        Entry(0, now + i, day, meal.key, d.name, d.grams, t.kcal, t.protein, t.fat, t.carbs, source.key, t.sugar)
                     }
                 )
             }

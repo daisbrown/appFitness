@@ -166,4 +166,32 @@ class BackupTest {
         assertTrue(lines[0].startsWith("\uFEFFdate,meal,name"))
         assertEquals("2026-09-30,Обед,\"Борщ, \"\"домашний\"\"\",250,300,20,10,30,text", lines[1])
     }
+
+    @Test
+    fun formatFourRoundTripWithTrackerTablesAndSugar() {
+        val d = BackupData(
+            exported = 99L,
+            profile = profile,
+            entries = listOf(
+                entry("Apple").copy(sugar = 10.4),
+                entry("Egg").copy(sugar = null),
+            ),
+            weights = listOf(WeightMark(day, 68.5)),
+            dishes = listOf(dish("Oats").copy(sugar = 1.2), dish("Chicken").copy(sugar = null)),
+            targets = listOf(DayTarget(day, 1600, 100, 53, 180, 2250)),
+            waterLogs = listOf(com.appfitness.android.data.WaterLog(0, 1000L, day, 250)),
+            workoutLogs = listOf(
+                com.appfitness.android.data.WorkoutLog(0, 2000L, day, "incline-treadmill-walk", "Incline Walk", "cardio", 30, "moderate", "walk", 5.0, 10.0, null, null, null, 68.5, 240, false),
+            ),
+            userMachines = listOf(com.appfitness.android.data.UserMachine("leg-press", true, "seat 4", 3000L)),
+            moodLogs = listOf(com.appfitness.android.data.MoodLog(day, 4000L, 4, 2, "Good day")),
+            mealPlans = listOf(com.appfitness.android.data.MealPlan(0, 5000L, "hash1", """{"meals":[]}""")),
+        )
+        val back = Backup.parse(Backup.toJson(d))
+        assertEquals(d, back)
+        assertEquals(10.4, back.entries[0].sugar!!, 1e-6)
+        assertNull(back.entries[1].sugar)
+        assertEquals(1.2, back.dishes[0].sugar!!, 1e-6)
+        assertNull(back.dishes[1].sugar)
+    }
 }
