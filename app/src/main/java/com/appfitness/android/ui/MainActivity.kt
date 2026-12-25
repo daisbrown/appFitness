@@ -78,7 +78,9 @@ import com.appfitness.android.ai.AiRunner
 import com.appfitness.android.ai.AiRequest
 import com.appfitness.android.ai.Photo
 import com.appfitness.android.data.AiKeys
+import com.appfitness.android.data.AppUpdater
 import com.appfitness.android.data.DishExtra
+import com.appfitness.android.data.UpdateInfo
 import com.appfitness.android.data.Entry
 import com.appfitness.android.data.WeightMark
 import com.appfitness.android.data.DayTarget
@@ -240,8 +242,10 @@ class MainActivity : ComponentActivity() {
     var themeMode by mutableStateOf(Prefs.THEME_DARK)
     var themeStyle by mutableStateOf(AppThemeStyle.PASTEL_GLOW)
     var catEasterEgg by mutableStateOf(true)
+    var bangchotSplash by mutableStateOf(true)
     var languageChosen by mutableStateOf(false)
     var showSplash by mutableStateOf(true)
+    var updateInfo by mutableStateOf<UpdateInfo?>(null)
     /** Some recognizer has an API key: photo and text recognition can be offered. */
     var hasKey by mutableStateOf(false)
     /** Bumped on any profile or goal change so screens recalculate the target. */
@@ -413,12 +417,17 @@ class MainActivity : ComponentActivity() {
         themeMode = prefs.theme
         themeStyle = AppThemeStyle.byKey(prefs.themeStyle)
         catEasterEgg = prefs.catEasterEgg
+        bangchotSplash = prefs.bangchotSplash
         languageChosen = prefs.languageChosen
+        showSplash = bangchotSplash && savedInstanceState == null
         // A language change recreates the activity: keep the same day and settings page.
         if (savedInstanceState != null) {
-            showSplash = false
             day = savedInstanceState.getLong(STATE_DAY, day)
             settingsPage = savedInstanceState.getString(STATE_SETTINGS_PAGE)?.let { n -> SettingsPage.entries.firstOrNull { it.name == n } }
+        }
+        // Silently check for app updates at most once every 12 hours.
+        lifecycleScope.launch {
+            AppUpdater.checkIfDue(prefs)?.takeIf { it.isNewer }?.let { updateInfo = it }
         }
         // Proactively ask Google Play Services to download the Barcode UI module on sideloaded APKs.
         runCatching {
@@ -579,7 +588,7 @@ class MainActivity : ComponentActivity() {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 tabs.forEach { (tab, title, icon) ->
                     val selected = overlay == null && pager.currentPage == tab.ordinal
-                    val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess)
+                    val showDot = tab == MainTab.SETTINGS && (activityNeedsAccess || exportNeedsAccess || updateInfo != null)
                     NavigationBarItem(
                         selected = selected,
                         onClick = {
@@ -628,7 +637,7 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CatWelcomeHeader()
+            if (bangchotSplash) CatWelcomeHeader()
             Text("appFitness", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Välj språk / Choose language", style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -376,4 +376,5 @@
     <string name="data_err_too_new">The backup was made by a newer version of the app. Update the app and try again.</string>
     <string name="data_err_io">Could not read or write the file: %1$s</string>
     <string name="busy_barcode_module">Downloading barcode scanner…</string>
+    <string name="support_title">Updates &amp; Feedback</string>
 </resources>

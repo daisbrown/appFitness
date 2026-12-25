@@ -81,12 +81,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.appfitness.android.BuildConfig
 import com.appfitness.android.R
 import com.appfitness.android.ai.AiException
 import com.appfitness.android.ai.AiFailure
 import com.appfitness.android.ai.FoodRecognizer
 import com.appfitness.android.data.AiKeys
 import com.appfitness.android.data.ApiKeyStore
+import com.appfitness.android.data.AppUpdater
 import com.appfitness.android.logic.Provider
 import com.appfitness.android.logic.Recognizer
 import com.appfitness.android.data.BackupStore
@@ -145,6 +147,7 @@ enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int, v
     /** Not a page: the tile opens the "My dishes" screen. */
     DISHES(R.string.my_dishes, R.drawable.ic_set_dish, Color(0xFFE0A030)),
     DATA(R.string.data_title, R.drawable.ic_set_data, Color(0xFF8D6E63)),
+    SUPPORT(R.string.support_title, R.drawable.ic_set_flag, Color(0xFFEC4899)),
 }
 
 /** Not null - the card is open as a separate page with a back button. */
@@ -167,6 +170,7 @@ fun SettingsScreen(a: MainActivity) {
                 SettingsPage.THEME -> ThemeSettings(a)
                 SettingsPage.LANGUAGE -> LanguageSettings()
                 SettingsPage.DATA -> DataSettings(a)
+                SettingsPage.SUPPORT -> SupportSettings(a)
                 SettingsPage.DISHES -> {}
             }
         }
@@ -196,7 +200,7 @@ private fun SettingsTile(a: MainActivity, p: SettingsPage, status: String, modif
     Card(onClick = { if (p == SettingsPage.DISHES) a.openLibrary() else a.settingsPage = p }, modifier = modifier) {
         Box {
             // In the top right corner of the tile: something inside needs a tap.
-            if ((p == SettingsPage.PROFILE && a.activityNeedsAccess) || (p == SettingsPage.DATA && a.exportNeedsAccess)) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { AlertDot() }
+            if ((p == SettingsPage.PROFILE && a.activityNeedsAccess) || (p == SettingsPage.DATA && a.exportNeedsAccess) || (p == SettingsPage.SUPPORT && a.updateInfo != null)) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { AlertDot() }
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(32.dp).background(p.color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
@@ -230,6 +234,12 @@ private fun tileStatus(a: MainActivity, p: SettingsPage, weight: Double?, entryC
     SettingsPage.LANGUAGE -> APP_LANGUAGES.firstOrNull { it.first == currentAppLanguage() }?.second ?: systemLanguageLabel()
     SettingsPage.DATA -> stringResource(R.string.tile_data, entryCount)
     SettingsPage.DISHES -> stringResource(R.string.tile_dishes, dishCount)
+    SettingsPage.SUPPORT -> {
+        val sv = Locale.getDefault().language == "sv"
+        val upd = a.updateInfo
+        if (upd != null) (if (sv) "Ny version ${upd.versionName}!" else "Update ${upd.versionName}!")
+        else "v${BuildConfig.VERSION_NAME}"
+    }
 }
 
 private fun themeLabel(mode: String) = when (mode) {
@@ -1170,12 +1180,36 @@ private fun ThemeSettings(a: MainActivity) {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (sv) "Katt-påskägg" else "Cat easter egg", Modifier.weight(1f))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Pixelkatt i appen" else "Pixel cat in app", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Liten katt som går förbi & nosar på mat" else "Tiny cat walking by & sniffing food",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Switch(
                 checked = a.catEasterEgg,
                 onCheckedChange = {
                     a.catEasterEgg = it
                     a.prefs.catEasterEgg = it
+                },
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Bangchot!-startskärm" else "Bangchot! welcome", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Visa kattbilden och Bangchot! vid start" else "Show cat photo & Bangchot! on open",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.bangchotSplash,
+                onCheckedChange = {
+                    a.bangchotSplash = it
+                    a.prefs.bangchotSplash = it
                 },
             )
         }
@@ -1459,6 +1493,156 @@ private fun HealthConnectExportCard(a: MainActivity) {
             }
             st.failed -> Text(stringResource(R.string.hc_export_failed), style = MaterialTheme.typography.bodySmall, color = CalColors.Over)
             st.at > 0 -> Text(stringResource(R.string.hc_export_sent, st.food, st.weights), style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+    }
+}
+
+@Composable
+private fun SupportSettings(a: MainActivity) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sv = Locale.getDefault().language == "sv"
+    var checking by remember { mutableStateOf(false) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    // 1. App Updates card
+    SettingsCard(if (sv) "Uppdateringar" else "App Updates") {
+        Text(
+            if (sv) "Installerad version: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            else "Installed version: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        val upd = a.updateInfo
+        if (upd != null && upd.isNewer) {
+            Text(
+                if (sv) "Ny version tillgänglig: v${upd.versionName}" else "Update available: v${upd.versionName}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (upd.notes.isNotBlank()) {
+                Text(upd.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Button(
+                onClick = { AppUpdater.openDownload(ctx, upd.downloadUrl) },
+                modifier = Modifier.fillMaxWidth().glow(Pink),
+            ) {
+                Text(if (sv) "Ladda ner v${upd.versionName}" else "Download v${upd.versionName}")
+            }
+        }
+        statusMsg?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                enabled = !checking,
+                onClick = {
+                    checking = true
+                    statusMsg = null
+                    scope.launch {
+                        runCatching { AppUpdater.checkNow(a.prefs) }
+                            .onSuccess { info ->
+                                if (info.isNewer) {
+                                    a.updateInfo = info
+                                    statusMsg = null
+                                } else {
+                                    a.updateInfo = null
+                                    statusMsg = if (sv) "Du har redan den senaste versionen!" else "You're already on the latest version!"
+                                }
+                            }
+                            .onFailure { e ->
+                                statusMsg = if (sv) "Kunde inte kolla uppdatering: ${e.message}" else "Could not check updates: ${e.message}"
+                            }
+                        checking = false
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    if (checking) (if (sv) "Kollar…" else "Checking…")
+                    else (if (sv) "Sök uppdatering" else "Check for updates"),
+                    maxLines = 1,
+                )
+            }
+            OutlinedButton(
+                onClick = { AppUpdater.openDownload(ctx) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (sv) "Öppna Drive" else "Open Drive", maxLines = 1)
+            }
+        }
+    }
+
+    // 2. Feedback card back to George
+    var category by rememberSaveable { mutableIntStateOf(0) }
+    var feedback by rememberSaveable { mutableStateOf("") }
+    var includeInfo by rememberSaveable { mutableStateOf(true) }
+    val categoriesEn = listOf("Idea", "Bug", "Question")
+    val categoriesSv = listOf("Idé", "Bugg", "Fråga")
+
+    SettingsCard(if (sv) "Skicka feedback" else "Send Feedback", secondary = true) {
+        Text(
+            if (sv) "Berätta vad du tycker, rapportera en bugg eller önska en ny funktion — skickas direkt till George."
+            else "Share an idea, report a bug, or ask a question — sent directly to George.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (if (sv) categoriesSv else categoriesEn).forEachIndexed { idx, label ->
+                FilterChip(
+                    selected = category == idx,
+                    onClick = { category = idx },
+                    label = { Text(label, maxLines = 1) },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = feedback,
+            onValueChange = { feedback = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 6,
+            label = { Text(if (sv) "Ditt meddelande" else "Your message") },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (sv) "Ta med app- & telefoninfo" else "Include app & phone info",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Switch(checked = includeInfo, onCheckedChange = { includeInfo = it })
+        }
+        Button(
+            enabled = feedback.isNotBlank(),
+            onClick = {
+                val cat = categoriesEn[category]
+                val subject = "[appFitness v${BuildConfig.VERSION_NAME}] $cat"
+                val meta = if (includeInfo) {
+                    "\n\n---\nappFitness v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                        "Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})\n" +
+                        "Theme: ${a.themeStyle.key} (${a.themeMode}), Lang: ${Locale.getDefault().language}"
+                } else ""
+                val body = feedback.trim() + meta
+                val uri = android.net.Uri.parse(
+                    "mailto:${AppUpdater.FEEDBACK_EMAIL}" +
+                        "?subject=${android.net.Uri.encode(subject)}" +
+                        "&body=${android.net.Uri.encode(body)}",
+                )
+                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, uri)
+                runCatching { ctx.startActivity(intent) }
+                    .onFailure {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("appFitness Feedback", "$subject\n\n$body"))
+                        android.widget.Toast.makeText(
+                            ctx,
+                            if (sv) "Kopierat! Klistra in i ett mejl till ${AppUpdater.FEEDBACK_EMAIL}"
+                            else "Copied! Paste into an email to ${AppUpdater.FEEDBACK_EMAIL}",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+            },
+            modifier = Modifier.fillMaxWidth().glow(Cyan),
+        ) {
+            Text(if (sv) "Skicka feedback" else "Send feedback")
         }
     }
 }

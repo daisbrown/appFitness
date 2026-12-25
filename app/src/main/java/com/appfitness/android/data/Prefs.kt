@@ -181,6 +181,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("cat_easter_egg", true)
         set(v) = sp.edit().putBoolean("cat_easter_egg", v).apply()
 
+    /** Cat photo + "Bangchot!" welcome screen on app launch (on by default). */
+    var bangchotSplash: Boolean
+        get() = sp.getBoolean("bangchot_splash", true)
+        set(v) = sp.edit().putBoolean("bangchot_splash", v).apply()
+
+    /** Epoch millis of the last automatic app update check. */
+    var lastUpdateCheckMs: Long
+        get() = sp.getLong("last_update_check_ms", 0L)
+        set(v) = sp.edit().putLong("last_update_check_ms", v).apply()
+
     /** Result of the last Gemini key check: KEY_OK / KEY_BAD / KEY_UNKNOWN. */
     var geminiKeyStatus: String
         get() = sp.getString("gemini_key_status", KEY_UNKNOWN) ?: KEY_UNKNOWN
