@@ -53,6 +53,7 @@ data class HcData(
 object HealthConnectSource {
     private const val TAG = "HealthConnectSource"
     const val PROVIDER = "com.google.android.apps.healthdata"
+    const val HISTORY_DAYS = 120
     private const val MS_PER_MIN = 60_000L
 
     val READ = setOf(
@@ -99,7 +100,7 @@ object HealthConnectSource {
     }
 
     /** null - the read failed (quota, Health Connect busy): keep what was loaded before. */
-    suspend fun load(ctx: Context, days: Int = PulsarSource.HISTORY_DAYS): HcData? {
+    suspend fun load(ctx: Context, days: Int = HISTORY_DAYS): HcData? {
         val sdk = sdkStatus(ctx)
         if (sdk != HcStatus.OK) return HcData(sdk)
         val client = HealthConnectClient.getOrCreate(ctx)

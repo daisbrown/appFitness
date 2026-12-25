@@ -21,7 +21,7 @@ class BackupTest {
     private fun dish(name: String, favorite: Boolean = false) =
         Dish(Keys.dish(name), name, 150.0, 10.0, 5.0, 15.0, 200.0, 3, 5_000L, favorite)
 
-    private val profile = ProfileData("f", LocalDate.of(1985, 3, 14).toEpochDay(), 168, "light", "normal", true, false, 62.5, 0, true, true, "dark")
+    private val profile = ProfileData("f", LocalDate.of(1985, 3, 14).toEpochDay(), 168, "light", "normal", false, false, 62.5, 0, true, true, "dark")
 
     private fun data(entries: List<Entry> = emptyList(), weights: List<WeightMark> = emptyList(), dishes: List<Dish> = emptyList(), p: ProfileData? = null, targets: List<DayTarget> = emptyList()) =
         BackupData(42L, p, entries, weights, dishes, targets)

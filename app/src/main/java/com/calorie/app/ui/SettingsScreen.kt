@@ -97,7 +97,6 @@ import com.calorie.app.data.FoodDb
 import com.calorie.app.data.Prefs
 import com.calorie.app.data.ActivityData
 import com.calorie.app.data.HcStatus
-import com.calorie.app.data.PulsarStatus
 import com.calorie.app.logic.ActivitySource
 import com.calorie.app.logic.Burn
 import com.calorie.app.logic.Calibration
@@ -477,45 +476,22 @@ private fun ProfileSettings(a: MainActivity) {
 private fun PulsarBlock(a: MainActivity, weightKg: Double?) {
     val prefs = a.prefs
     val data = a.activityData
-    var on by remember { mutableStateOf(prefs.activityFromPulsar) }
-    var source by remember { mutableStateOf(prefs.activitySource) }
+    var on by remember { mutableStateOf(prefs.useHealthConnect) }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(if (on) R.string.activity_pulsar_on else R.string.activity_pulsar_off), Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = {
             on = it
-            prefs.activityFromPulsar = it
+            prefs.useHealthConnect = it
+            a.reloadActivity(force = true)
             a.profileVersion++
         })
     }
     if (!on) return
-    Text(stringResource(R.string.activity_source), style = MaterialTheme.typography.titleSmall)
-    FitRow { style ->
-        listOf(
-            ActivitySource.AUTO to stringResource(R.string.source_auto),
-            ActivitySource.PULSAR to ActivityData.PULSAR_NAME,
-            ActivitySource.HEALTH_CONNECT to ActivityData.HC_NAME,
-        ).forEach { (s, label) ->
-            FilterChip(selected = source == s, onClick = {
-                source = s
-                prefs.activitySource = s
-                a.reloadActivity(force = true)
-                a.profileVersion++
-            }, label = { Text(label, maxLines = 1, style = style) })
-        }
-    }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable
     fun note(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = muted)
-    // Only the state of the sources in use; in the automatic mode a missing one is just a note.
-    if (source != ActivitySource.HEALTH_CONNECT) when (data.pulsar.status) {
-        PulsarStatus.NOT_INSTALLED -> note(stringResource(R.string.pulsar_not_installed))
-        PulsarStatus.NO_ACCESS -> note(stringResource(R.string.pulsar_no_access))
-        PulsarStatus.OK -> {}
-    }
-    // Health Connect is the only way to get activity when it is chosen, or in auto without Pulsar.
-    val hcOnly = source == ActivitySource.HEALTH_CONNECT || data.pulsar.status != PulsarStatus.OK
-    if (source != ActivitySource.PULSAR) HealthConnectState(a, data, strong = hcOnly)
+    HealthConnectState(a, data, strong = true)
     val text = when {
         !data.usable -> stringResource(R.string.activity_no_source)
         else -> pulsarText(a, weightKg) ?: stringResource(R.string.pulsar_few_days, Burn.MIN_DAYS)

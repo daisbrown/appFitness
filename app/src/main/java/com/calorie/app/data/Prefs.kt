@@ -67,17 +67,17 @@ class Prefs(context: Context) {
         get() = Pace.byKey(sp.getString("pace", null)) ?: Pace.NORMAL
         set(v) = sp.edit().putString("pace", v.key).apply()
 
-    /** Activity level measured from walks and workouts (Pulsar or Health Connect) instead of the manual one, when there is enough data. */
-    var activityFromPulsar: Boolean
-        get() = sp.getBoolean("activity_from_pulsar", true)
-        set(v) = sp.edit().putBoolean("activity_from_pulsar", v).apply()
+    /** Activity level measured from walks and workouts (Health Connect) instead of the manual one, when there is enough data. */
+    var useHealthConnect: Boolean
+        get() = sp.getBoolean("use_health_connect", false)
+        set(v) = sp.edit().putBoolean("use_health_connect", v).apply()
 
     /**
      * Where walks and workouts come from. Not in the backup: Health Connect access belongs to
      * the phone, like the language.
      */
     var activitySource: ActivitySource
-        get() = ActivitySource.byKey(sp.getString("activity_source", null)) ?: ActivitySource.AUTO
+        get() = ActivitySource.byKey(sp.getString("activity_source", null)) ?: ActivitySource.HEALTH_CONNECT
         set(v) = sp.edit().putString("activity_source", v.key).apply()
 
     /**
@@ -209,7 +209,7 @@ class Prefs(context: Context) {
     /** Profile and goal for a backup file. */
     var profile: ProfileData
         get() = ProfileData(
-            sex?.key, birthDate?.toEpochDay(), heightCm, activity.key, pace.key, activityFromPulsar, activityFromWeight,
+            sex?.key, birthDate?.toEpochDay(), heightCm, activity.key, pace.key, useHealthConnect, activityFromWeight,
             goalKg.toDouble(), customKcal, goalSeen, disclaimerAccepted, theme,
         )
         set(p) {
@@ -219,7 +219,7 @@ class Prefs(context: Context) {
             // Unknown keys (a newer app) keep the current value.
             Activity.byKey(p.activity)?.let { activity = it }
             Pace.byKey(p.pace)?.let { pace = it }
-            activityFromPulsar = p.activityFromPulsar
+            useHealthConnect = p.useHealthConnect
             activityFromWeight = p.activityFromWeight
             goalKg = p.goalKg.toFloat()
             customKcal = p.customKcal

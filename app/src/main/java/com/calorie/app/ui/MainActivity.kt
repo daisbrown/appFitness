@@ -65,8 +65,6 @@ import com.calorie.app.data.HcStatus
 import com.calorie.app.data.HealthConnectSource
 import com.calorie.app.data.HealthConnectExport
 import com.calorie.app.data.HcExportStatus
-import com.calorie.app.data.PulsarSource
-import com.calorie.app.data.PulsarStatus
 import com.calorie.app.logic.ActivityMerge
 import com.calorie.app.logic.ActivitySource
 import androidx.health.connect.client.HealthConnectClient
@@ -213,7 +211,7 @@ class MainActivity : ComponentActivity() {
     var hasKey by mutableStateOf(false)
     /** Bumped on any profile or goal change so screens recalculate the target. */
     var profileVersion by mutableIntStateOf(0)
-    /** Walks and workouts from Pulsar and/or Health Connect (HISTORY_DAYS); refreshed on resume. */
+    /** Walks and workouts from Health Connect (HISTORY_DAYS); refreshed on resume. */
     var activityData by mutableStateOf(ActivityData.NONE)
     /** Last full Health Connect read: it costs a read per workout, so not on every resume. */
     private var hcReadAt = 0L
@@ -269,18 +267,13 @@ class MainActivity : ComponentActivity() {
         reloadActivity(force = true)
     }
 
-    /**
-     * Health Connect access is missing where it matters: it is the only source left (chosen,
-     * or auto without Pulsar), or access was given but without the kcal. With a working Pulsar
-     * in auto Health Connect is optional, and a dot there would nag Pulsar-only users forever.
-     */
+    /** Health Connect access is missing or incomplete while enabled. */
     val activityNeedsAccess: Boolean
         get() {
             val d = activityData
-            if (!prefs.activityFromPulsar || d.source == ActivitySource.PULSAR) return false
-            val only = d.source == ActivitySource.HEALTH_CONNECT || d.pulsar.status != PulsarStatus.OK
+            if (!prefs.useHealthConnect) return false
             return when (d.hc.status) {
-                HcStatus.NO_ACCESS, HcStatus.NEEDS_INSTALL -> only
+                HcStatus.NO_ACCESS, HcStatus.NEEDS_INSTALL -> true
                 HcStatus.OK -> !d.hc.calories
                 HcStatus.UNAVAILABLE -> false
             }
@@ -334,23 +327,18 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Reads both sources and merges them by the chosen mode. Pulsar is a cheap provider query
-     * and is always read, so its state can be shown; Health Connect is read only when it is
-     * in use, and at most every HC_READ_MS unless forced (source switched, access granted).
+     * Reads Health Connect at most every HC_READ_MS unless forced (switch toggled, access granted).
      */
     fun reloadActivity(force: Boolean = false) {
-        // A slower load started before a source switch must not land after it.
         if (force) hcStale = true
         activityJob?.cancel()
         activityJob = lifecycleScope.launch {
-            val source = prefs.activitySource
+            val source = ActivitySource.HEALTH_CONNECT
             val old = activityData
-            val pulsar = withContext(Dispatchers.IO) { PulsarSource.load(this@MainActivity) }
             val now = System.currentTimeMillis()
             val fresh = !hcStale && old.hc.status == HcStatus.OK && now - hcReadAt < HC_READ_MS
             val hc = when {
-                // Not in use: nothing is read and nothing about it is shown.
-                source == ActivitySource.PULSAR -> HcData(HcStatus.UNAVAILABLE)
+                !prefs.useHealthConnect -> HcData(HcStatus.UNAVAILABLE)
                 fresh -> old.hc
                 else -> withContext(Dispatchers.IO) { HealthConnectSource.load(this@MainActivity) }
                     ?.also {
@@ -360,10 +348,9 @@ class MainActivity : ComponentActivity() {
             }
             val minutes = ActivityMerge.merge(
                 source,
-                if (pulsar.status == PulsarStatus.OK) pulsar.minutes else emptyList(),
-                if (hc.status == HcStatus.OK && source != ActivitySource.PULSAR) hc.minutes else emptyList(),
+                if (hc.status == HcStatus.OK) hc.minutes else emptyList(),
             )
-            activityData = ActivityData(source, pulsar, hc, minutes)
+            activityData = ActivityData(source, hc, minutes)
         }
     }
 
@@ -518,7 +505,7 @@ class MainActivity : ComponentActivity() {
 
     /** Activity level measured from walks and workouts, if it is switched on and there are enough days. */
     fun calibration(lastWeightKg: Double?): Calibration? {
-        if (!prefs.activityFromPulsar || !activityData.usable) return null
+        if (!prefs.useHealthConnect || !activityData.usable) return null
         val b = body(lastWeightKg) ?: return null
         return Burn.calibrate(activityData.minutes, b, LocalDate.now())
     }

@@ -3,8 +3,6 @@
 
     <!-- No CAMERA permission: photos come from the system camera app, barcodes from the Google scanner. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Walks and workouts from Pulsar; granted only with the same signing key. -->
-    <uses-permission android:name="com.puls.app.permission.READ_ACTIVITY" />
     <!-- Walks and workouts written to Health Connect by other apps and watches. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
@@ -17,7 +15,6 @@
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
 
     <queries>
-        <package android:name="com.puls.app" />
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 

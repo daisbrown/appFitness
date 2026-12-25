@@ -23,7 +23,7 @@ data class ProfileData(
     val heightCm: Int,
     val activity: String,
     val pace: String,
-    val activityFromPulsar: Boolean,
+    val useHealthConnect: Boolean,
     val activityFromWeight: Boolean,
     val goalKg: Double,
     val customKcal: Int,
@@ -94,7 +94,7 @@ object Backup {
                     .put("heightCm", p.heightCm)
                     .put("activity", p.activity)
                     .put("pace", p.pace)
-                    .put("activityFromPulsar", p.activityFromPulsar)
+                    .put("useHealthConnect", p.useHealthConnect)
                     .put("activityFromWeight", p.activityFromWeight)
                     .put("goalKg", p.goalKg)
                     .put("customKcal", p.customKcal)
@@ -212,7 +212,7 @@ object Backup {
                 heightCm = p.optInt("heightCm", 0).coerceAtLeast(0),
                 activity = p.optString("activity"),
                 pace = p.optString("pace"),
-                activityFromPulsar = p.optBoolean("activityFromPulsar", true),
+                useHealthConnect = p.optBoolean("useHealthConnect", false),
                 activityFromWeight = p.optBoolean("activityFromWeight", true),
                 goalKg = p.optDouble("goalKg", 0.0).takeIf { !it.isNaN() && it > 0 } ?: 0.0,
                 customKcal = p.optInt("customKcal", 0).coerceAtLeast(0),

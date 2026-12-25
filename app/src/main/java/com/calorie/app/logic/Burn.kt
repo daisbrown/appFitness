@@ -17,7 +17,7 @@ data class ActiveMinute(
     val mode: String,
     val bpm: Double,
     val samples: Int,
-    val origin: ActivitySource = ActivitySource.PULSAR,
+    val origin: ActivitySource = ActivitySource.HEALTH_CONNECT,
     val kcal: Double? = null,
     val kcalGross: Boolean = false,
     val met: Double? = null,
@@ -31,7 +31,7 @@ data class Session(
     val minutes: Int,
     val avgBpm: Int,
     val kcal: Double,
-    val origin: ActivitySource = ActivitySource.PULSAR,
+    val origin: ActivitySource = ActivitySource.HEALTH_CONNECT,
 )
 
 /** Activity level measured from walks and workouts: average net kcal per day over [days] full days and the resulting multiplier. */

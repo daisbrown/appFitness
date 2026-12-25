@@ -68,27 +68,6 @@ class ActivityFeedTest {
         assertTrue(m.isEmpty())
     }
 
-    @Test
-    fun autoFillsTheDayAroundPulsar() {
-        // Pulsar ran only for the evening walk; the phone recorded a morning walk and the same evening one.
-        val pulsar = (0 until 30).map { ActiveMinute(at(19, it), Burn.WALK, 110.0, 60) }
-        val hc = (0 until 20).map { ActiveMinute(at(9, it), Burn.WALK, 105.0, 60, ActivitySource.HEALTH_CONNECT) } +
-            (0 until 40).map { ActiveMinute(at(18, 55) + it * min, Burn.WALK, 105.0, 60, ActivitySource.HEALTH_CONNECT) }
-        val auto = ActivityMerge.merge(ActivitySource.AUTO, pulsar, hc)
-        assertEquals(20, auto.count { it.origin == ActivitySource.HEALTH_CONNECT })
-        assertTrue(auto.filter { it.origin == ActivitySource.HEALTH_CONNECT }.all { it.minute < at(10, 0) })
-        assertEquals(30, auto.count { it.origin == ActivitySource.PULSAR })
-        assertEquals(pulsar, ActivityMerge.merge(ActivitySource.PULSAR, pulsar, hc))
-        assertEquals(hc, ActivityMerge.merge(ActivitySource.HEALTH_CONNECT, pulsar, hc))
-    }
-
-    @Test
-    fun hcMinutesFarFromPulsarStay() {
-        val pulsar = listOf(ActiveMinute(at(19, 0), Burn.WALK, 110.0, 60))
-        val hc = listOf(at(19, 5), at(19, 6)).map { ActiveMinute(it, Burn.WALK, 105.0, 60, ActivitySource.HEALTH_CONNECT) }
-        assertEquals(listOf(at(19, 0), at(19, 6)), ActivityMerge.merge(ActivitySource.AUTO, pulsar, hc).map { it.minute })
-    }
-
     private val body = Body(Sex.MALE, 45, 180, 90.0)
 
     @Test
@@ -135,18 +114,8 @@ class ActivityFeedTest {
     }
 
     @Test
-    fun sessionsDoNotJoinAcrossSources() {
-        val b = Body(Sex.FEMALE, 40, 165, 70.0)
-        val minutes = listOf(
-            ActiveMinute(at(10, 0), Burn.WALK, 110.0, 60),
-            ActiveMinute(at(10, 1), Burn.WALK, 110.0, 60, ActivitySource.HEALTH_CONNECT),
-        )
-        assertEquals(2, Burn.sessions(minutes, b).size)
-    }
-
-    @Test
     fun sourceKeysAreStable() {
-        assertEquals(listOf("auto", "pulsar", "hc"), ActivitySource.entries.map { it.key })
+        assertEquals(listOf("hc"), ActivitySource.entries.map { it.key })
         assertEquals(ActivitySource.HEALTH_CONNECT, ActivitySource.byKey("hc"))
     }
 }

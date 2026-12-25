@@ -10,8 +10,6 @@ import kotlin.math.min
  * the like). The key is stored in preferences - do not rename.
  */
 enum class ActivitySource(val key: String) {
-    AUTO("auto"),
-    PULSAR("pulsar"),
     HEALTH_CONNECT("hc");
 
     companion object {
@@ -126,25 +124,5 @@ object HcMinutes {
  * is dropped, so a walk recorded by both (with clocks a little apart) is counted once.
  */
 object ActivityMerge {
-    private const val MS_PER_MIN = 60_000L
-
-    fun merge(source: ActivitySource, pulsar: List<ActiveMinute>, hc: List<ActiveMinute>): List<ActiveMinute> =
-        when (source) {
-            ActivitySource.PULSAR -> pulsar
-            ActivitySource.HEALTH_CONNECT -> hc
-            ActivitySource.AUTO -> {
-                val taken = pulsar.map { it.minute }.sorted().toLongArray()
-                val margin = Burn.SESSION_GAP_MIN * MS_PER_MIN
-                fun nearPulsar(t: Long): Boolean {
-                    var lo = 0
-                    var hi = taken.size
-                    while (lo < hi) {
-                        val mid = (lo + hi) ushr 1
-                        if (taken[mid] < t - margin) lo = mid + 1 else hi = mid
-                    }
-                    return lo < taken.size && taken[lo] <= t + margin
-                }
-                (pulsar + hc.filter { !nearPulsar(it.minute) }).sortedBy { it.minute }
-            }
-        }
+    fun merge(source: ActivitySource, hc: List<ActiveMinute>): List<ActiveMinute> = hc
 }
