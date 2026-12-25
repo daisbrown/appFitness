@@ -29,7 +29,7 @@ object AppUpdater {
         "https://gist.githubusercontent.com/daisbrown/4d42d337591aece9a388c75bfe729359/raw/appfitness-version.json"
     const val DEFAULT_DOWNLOAD_URL =
         "https://drive.google.com/file/d/1JOZDUiuTF7i686iIrKRYmylgEoFHbJoj/view?usp=drivesdk"
-    const val FEEDBACK_EMAIL = "daisbrown@gmail.com"
+    const val FEEDBACK_EMAIL = "daisbrown2@gmail.com"
     private const val CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L
 
     private val client by lazy {
