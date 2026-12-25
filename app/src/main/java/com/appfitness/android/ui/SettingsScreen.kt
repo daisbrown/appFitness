@@ -131,8 +131,8 @@ private const val LANGUAGE_EN = "Language"
  * must be easy to find whatever language the app is open in.
  */
 private val APP_LANGUAGES = listOf(
-    "en" to "English", "ru" to "Русский", "de" to "Deutsch", "fr" to "Français",
-    "es" to "Español", "it" to "Italiano", "ja" to "日本語", "ko" to "한국어", "zh-CN" to "简体中文",
+    "sv" to "Svenska",
+    "en" to "English",
 )
 
 /** Settings pages in tile order: who I am -> what I want -> how to recognize -> how it looks -> my data. */
@@ -605,6 +605,7 @@ private fun hcText(a: MainActivity, weightKg: Double?): String? {
 private fun hcCalibratedText(c: Calibration) =
     stringResource(R.string.activity_calibrated, c.days, c.kcalPerDay.roundToInt(), String.format(Locale.US, "%.2f", c.factor))
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GoalSettings(a: MainActivity) {
     val ctx = LocalContext.current
@@ -616,10 +617,16 @@ private fun GoalSettings(a: MainActivity) {
         }
     }
     val lastWeight by remember { FoodDb.get(ctx).dao().lastWeight() }.collectAsState(null)
+    val sv = Locale.getDefault().language == "sv"
     var goal by remember { mutableStateOf(prefs.goalKg.takeIf { it > 0 }?.toDouble()?.gramsText() ?: "") }
+    var goalDate by remember { mutableStateOf(prefs.goalDate) }
+    var pickGoalDate by remember { mutableStateOf(false) }
+    var units by remember { mutableStateOf(prefs.units) }
     var pace by remember { mutableStateOf(prefs.pace) }
     var custom by remember { mutableStateOf(prefs.customKcal > 0) }
     var customText by remember { mutableStateOf(prefs.customKcal.takeIf { it > 0 }?.toString() ?: "") }
+    var waterGoalText by remember { mutableStateOf(prefs.waterGoalMl.takeIf { it > 0 }?.toString() ?: "") }
+    var sugarGoalText by remember { mutableStateOf(prefs.sugarGoalG.toString()) }
     val t = remember(lastWeight, a.profileVersion, a.activityData, a.trendData) { a.target(lastWeight?.kg) }
     val byWeight = remember(lastWeight, a.profileVersion, a.trendData) { a.trendFactor(lastWeight?.kg) != null }
     fun changed() { a.profileVersion++ }
@@ -639,6 +646,43 @@ private fun GoalSettings(a: MainActivity) {
             if (s.isBlank()) { prefs.goalKg = 0f; changed() }
             else if (v != null && v in 30.0..300.0) { prefs.goalKg = v.toFloat(); changed() }
         }, true, Modifier.fillMaxWidth())
+
+        // Target date picker
+        val dateFmt = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.goal_date), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    goalDate?.format(dateFmt) ?: if (sv) "Inget datum valt" else "No target date",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = { pickGoalDate = true }) { Text(if (sv) "Välj" else "Pick") }
+            if (goalDate != null) {
+                TextButton(onClick = { goalDate = null; prefs.goalDate = null; changed() }) { Text(if (sv) "Rensa" else "Clear") }
+            }
+        }
+        if (goalDate != null && !goalDate!!.isAfter(LocalDate.now())) {
+            Text(
+                if (sv) "Välj ett framtida måldatum (använder 0,5 kg/vecka tills dess)." else "Choose a future target date (using 0.5 kg/week until then).",
+                style = MaterialTheme.typography.bodySmall,
+                color = CalColors.Warn,
+            )
+        }
+
+        // Units selector (US vs Metric)
+        Text(if (sv) "Enheter (träning & utskrift)" else "Units (workouts & export)", style = MaterialTheme.typography.titleSmall)
+        FitRow { style ->
+            listOf("us" to "US (lb, mph)", "metric" to "Metric (kg, km/h)").forEach { (key, label) ->
+                FilterChip(
+                    selected = units == key,
+                    onClick = { units = key; prefs.units = key; changed() },
+                    label = { Text(label, maxLines = 1, style = style) },
+                )
+            }
+        }
+
         // Units are in the heading: with them the "0.75" chip no longer fits in the row.
         Text(stringResource(R.string.pace), style = MaterialTheme.typography.titleSmall)
         FitRow { style ->
@@ -685,6 +729,142 @@ private fun GoalSettings(a: MainActivity) {
                 customText = s
                 s.toIntOrNull()?.takeIf { it in 800..6000 }?.let { prefs.customKcal = it; changed() }
             }, false, Modifier.fillMaxWidth())
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(if (sv) "Vattenmål (ml, tom=auto)" else "Water goal (ml, blank=auto)", waterGoalText, { s ->
+                waterGoalText = s
+                if (s.isBlank()) { prefs.waterGoalMl = 0; changed() }
+                else s.toIntOrNull()?.takeIf { it in 500..6000 }?.let { prefs.waterGoalMl = it; changed() }
+            }, false, Modifier.weight(1f))
+            NumberField(if (sv) "Sockermål (g)" else "Sugar cap (g)", sugarGoalText, { s ->
+                sugarGoalText = s
+                s.toIntOrNull()?.takeIf { it in 10..300 }?.let { prefs.sugarGoalG = it; changed() }
+            }, false, Modifier.weight(1f))
+        }
+    }
+
+    WaterReminderSettingsCard(a)
+
+    if (pickGoalDate) {
+        val initMs = (goalDate ?: LocalDate.now().plusMonths(3)).atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initMs)
+        DatePickerDialog(
+            onDismissRequest = { pickGoalDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        val picked = java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.of("UTC")).toLocalDate()
+                        goalDate = picked
+                        prefs.goalDate = picked
+                        changed()
+                    }
+                    pickGoalDate = false
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { pickGoalDate = false }) { Text(stringResource(R.string.cancel)) } },
+        ) {
+            DatePicker(state = state)
+        }
+    }
+}
+
+@Composable
+private fun WaterReminderSettingsCard(a: MainActivity) {
+    val ctx = LocalContext.current
+    val prefs = a.prefs
+    val sv = Locale.getDefault().language == "sv"
+    var on by remember { mutableStateOf(prefs.waterRemindOn) }
+    var everyMin by remember { mutableIntStateOf(prefs.waterRemindEveryMin) }
+    var windowIdx by remember {
+        mutableIntStateOf(
+            when (prefs.waterRemindStartMin) {
+                7 * 60 -> 0
+                9 * 60 -> 2
+                else -> 1
+            }
+        )
+    }
+    var permDenied by remember { mutableStateOf(false) }
+
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            on = true
+            permDenied = false
+            prefs.waterRemindOn = true
+            com.appfitness.android.data.WaterReminder.schedule(ctx, androidx.work.ExistingWorkPolicy.REPLACE)
+        } else {
+            on = false
+            permDenied = true
+            prefs.waterRemindOn = false
+            com.appfitness.android.data.WaterReminder.cancel(ctx)
+        }
+    }
+
+    SettingsCard(if (sv) "Vattenpåminnelser" else "Water reminders", secondary = true) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (sv) "Påminn mig om att dricka vatten" else "Remind me to drink water",
+                Modifier.weight(1f),
+            )
+            Switch(checked = on, onCheckedChange = { want ->
+                if (want) {
+                    if (Build.VERSION.SDK_INT >= 33 && !com.appfitness.android.data.WaterReminder.hasPermission(ctx)) {
+                        askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        on = true
+                        permDenied = false
+                        prefs.waterRemindOn = true
+                        com.appfitness.android.data.WaterReminder.schedule(ctx, androidx.work.ExistingWorkPolicy.REPLACE)
+                    }
+                } else {
+                    on = false
+                    prefs.waterRemindOn = false
+                    com.appfitness.android.data.WaterReminder.cancel(ctx)
+                }
+            })
+        }
+        if (permDenied) {
+            Text(
+                if (sv) "Notisbehörighet nekades. Aktivera notiser i telefonens inställningar." else "Notification permission denied. Enable notifications in Android Settings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = CalColors.Warn,
+            )
+        }
+        if (on) {
+            Text(if (sv) "Intervall (ungefär)" else "Interval (approx.)", style = MaterialTheme.typography.titleSmall)
+            FitRow { style ->
+                listOf(90 to "1.5 h", 120 to "2 h", 180 to "3 h").forEach { (m, label) ->
+                    FilterChip(
+                        selected = everyMin == m,
+                        onClick = {
+                            everyMin = m
+                            prefs.waterRemindEveryMin = m
+                            com.appfitness.android.data.WaterReminder.schedule(ctx, androidx.work.ExistingWorkPolicy.REPLACE)
+                        },
+                        label = { Text(label, maxLines = 1, style = style) },
+                    )
+                }
+            }
+            Text(if (sv) "Aktiva timmar" else "Active hours", style = MaterialTheme.typography.titleSmall)
+            val windows = listOf(
+                Triple(0, "07:00–21:00", 7 * 60 to 21 * 60),
+                Triple(1, "08:00–22:00", 8 * 60 to 22 * 60),
+                Triple(2, "09:00–23:00", 9 * 60 to 23 * 60),
+            )
+            FitRow { style ->
+                windows.forEach { (idx, label, pair) ->
+                    FilterChip(
+                        selected = windowIdx == idx,
+                        onClick = {
+                            windowIdx = idx
+                            prefs.waterRemindStartMin = pair.first
+                            prefs.waterRemindEndMin = pair.second
+                            com.appfitness.android.data.WaterReminder.schedule(ctx, androidx.work.ExistingWorkPolicy.REPLACE)
+                        },
+                        label = { Text(label, maxLines = 1, style = style) },
+                    )
+                }
+            }
         }
     }
 }
@@ -1089,6 +1269,7 @@ private fun DataSettings(a: MainActivity) {
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (failed) CalColors.Over else MaterialTheme.colorScheme.onSurface) }
     HealthConnectExportCard(a)
+    DoctorExportCard(a)
     val sv = Locale.getDefault().language == "sv"
     SettingsCard(if (sv) "Om appen & Integritet" else "About & Privacy", secondary = true) {
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1121,6 +1302,71 @@ private fun DataSettings(a: MainActivity) {
             },
             dismissButton = { TextButton(onClick = { toReplace = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun DoctorExportCard(a: MainActivity) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sv = Locale.getDefault().language == "sv"
+    var rangeDays by remember { mutableIntStateOf(30) }
+    var includeNotes by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+
+    fun share(uri: android.net.Uri, mime: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(android.content.Intent.createChooser(intent, if (sv) "Dela rapport" else "Share summary"))
+    }
+
+    SettingsCard(if (sv) "Läkarrapport (PDF & CSV)" else "Doctor Summary (PDF & CSV)", secondary = true) {
+        FitRow { style ->
+            listOf(7, 30, 90).forEach { d ->
+                FilterChip(
+                    selected = rangeDays == d,
+                    onClick = { rangeDays = d },
+                    label = { Text(if (sv) "$d d" else "$d d", maxLines = 1, style = style) },
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (sv) "Ta med humöranteckningar" else "Include mood notes", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(checked = includeNotes, onCheckedChange = { includeNotes = it })
+        }
+        FitRow { style ->
+            Button(enabled = !busy, onClick = {
+                busy = true; err = null
+                scope.launch {
+                    try {
+                        val uri = com.appfitness.android.data.DoctorExport.exportPdf(ctx, rangeDays, includeNotes)
+                        share(uri, "application/pdf")
+                    } catch (e: Exception) {
+                        err = e.message
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(if (sv) "Dela PDF" else "Share PDF", maxLines = 1, style = style) }
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true; err = null
+                scope.launch {
+                    try {
+                        val uri = com.appfitness.android.data.DoctorExport.exportCsv(ctx) { key -> ctx.getString(Meal.byKey(key).label) }
+                        share(uri, "text/csv")
+                    } catch (e: Exception) {
+                        err = e.message
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(if (sv) "Dela CSV" else "Share CSV", maxLines = 1, style = style) }
+        }
+        err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CalColors.Over) }
     }
 }
 

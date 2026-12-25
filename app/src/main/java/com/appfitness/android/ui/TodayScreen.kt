@@ -139,7 +139,7 @@ fun TodayScreen(a: MainActivity) {
                 }
             }
         }
-        Summary(eaten, target)
+        Summary(eaten, target, sugarMissing = entries.count { it.sugar == null }, sugarGoalG = a.prefs.sugarGoalG)
         WaterCard(a, lastWeight?.kg)
         MoodCard(a)
         FilledTonalButton(onClick = { addFood() }, modifier = Modifier.fillMaxWidth()) {
@@ -224,22 +224,31 @@ fun dayTitle(day: Long, inline: Boolean = false): String {
     return if (inline) word.replaceFirstChar { it.lowercase() } else word
 }
 
-/** Calorie ring: what is left of the target, with macro bars below. */
+/** Animated calorie ring with 4 macro bars (Protein, Carbs, Fat, Sugar). */
 @Composable
-private fun Summary(eaten: Nutrients, target: Target?) {
+private fun Summary(eaten: Nutrients, target: Target?, sugarMissing: Int = 0, sugarGoalG: Int = 90) {
     val colors = MaterialTheme.colorScheme
     val over = target != null && eaten.kcal > target.kcal
-    val ring = if (over) CalColors.Over else colors.primary
+    val ring = if (over) CalColors.Over else Pink
+    val rawShare = if (target == null || target.kcal <= 0) 0f else (eaten.kcal / target.kcal).toFloat().coerceIn(0f, 1f)
+    val share by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = rawShare,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f),
+        label = "kcalRing",
+    )
+    val macros = remember(target) { target?.let { com.appfitness.android.logic.Daily.macros(it.kcal, it.proteinG) } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
             val track = colors.surfaceVariant
-            val share = if (target == null) 0f else (eaten.kcal / target.kcal).toFloat().coerceIn(0f, 1f)
             Canvas(Modifier.size(180.dp)) {
                 val w = 16.dp.toPx()
                 val tl = Offset(w / 2, w / 2)
                 val sz = Size(size.width - w, size.height - w)
                 drawArc(track, 0f, 360f, false, tl, sz, style = Stroke(w))
-                if (share > 0f) drawArc(ring, -90f, 360f * share, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+                if (share > 0f) {
+                    drawArc(ring.copy(alpha = 0.18f), -90f, 360f * share, false, tl, sz, style = Stroke(w + 8.dp.toPx(), cap = StrokeCap.Round))
+                    drawArc(ring, -90f, 360f * share, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (target != null) {
@@ -268,29 +277,52 @@ private fun Summary(eaten: Nutrients, target: Target?) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MacroBar(stringResource(R.string.protein), eaten.protein, target?.proteinG, CalColors.Protein, Modifier.weight(1f))
-            MacroBar(stringResource(R.string.fat), eaten.fat, null, CalColors.Fat, Modifier.weight(1f))
-            MacroBar(stringResource(R.string.carbs), eaten.carbs, null, CalColors.Carbs, Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MacroBar(stringResource(R.string.protein), eaten.protein, macros?.proteinG ?: target?.proteinG, CalColors.Protein, Modifier.weight(1f))
+            MacroBar(stringResource(R.string.carbs), eaten.carbs, macros?.carbsG, CalColors.Carbs, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MacroBar(stringResource(R.string.fat), eaten.fat, macros?.fatG, CalColors.Fat, Modifier.weight(1f))
+            val sugarVal = eaten.sugar ?: 0.0
+            val sugarPrefix = if (sugarMissing > 0) "≥ " else ""
+            MacroBar(
+                label = stringResource(R.string.sugar),
+                grams = sugarVal,
+                goal = sugarGoalG,
+                color = Pink,
+                modifier = Modifier.weight(1f),
+                prefix = sugarPrefix,
+            )
         }
     }
 }
 
-/**
- * Protein has a target and a bar (it matters during a deficit); fat and carbs show only
- * what was eaten: separate targets for them add little for weight loss.
- */
 @Composable
-private fun MacroBar(label: String, grams: Double, goal: Int?, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun MacroBar(
+    label: String,
+    grams: Double,
+    goal: Int?,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
+    prefix: String = "",
+) {
+    val rawProg = if (goal != null && goal > 0) (grams / goal).toFloat().coerceIn(0f, 1f) else if (grams > 0) 1f else 0f
+    val prog by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = rawProg,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f),
+        label = label,
+    )
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            if (goal != null) stringResource(R.string.grams_of, grams.roundToInt(), goal) else stringResource(R.string.grams_n, grams.roundToInt()),
+            prefix + if (goal != null) stringResource(R.string.grams_of, grams.roundToInt(), goal) else stringResource(R.string.grams_n, grams.roundToInt()),
             style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         LinearProgressIndicator(
-            progress = { if (goal != null && goal > 0) (grams / goal).toFloat().coerceIn(0f, 1f) else if (grams > 0) 1f else 0f },
+            progress = { prog },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             color = color,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -300,7 +332,7 @@ private fun MacroBar(label: String, grams: Double, goal: Int?, color: androidx.c
 }
 
 @Composable
-private fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
+internal fun MealCard(a: MainActivity, meal: Meal, list: List<Entry>) {
     val sum = list.map { it.nutrients }.sum()
     val hue = CalColors.meal(meal)
     // A light tint of the meal hue: the cards stop merging into one block.
@@ -437,14 +469,14 @@ private fun MoodCard(a: MainActivity) {
                 Text(if (sv) "Humör & Stress" else "Mood & Stress", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (cur != null) Text("${cur.mood}/5 · ${cur.stress}/5", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (sv) "Humör" else "Mood", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(52.dp))
+            Text(if (sv) "Humör" else "Mood", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 (1..5).forEach { n ->
                     FilterChip(selected = mood == n, onClick = { mood = n }, label = { Text("$n") })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (sv) "Stress" else "Stress", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(52.dp))
+            Text(if (sv) "Stress" else "Stress", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 (1..5).forEach { n ->
                     FilterChip(selected = stress == n, onClick = { stress = n }, label = { Text("$n") })
                 }

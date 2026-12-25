@@ -84,7 +84,30 @@ fun DiaryScreen(a: MainActivity) {
         else Burn.perDay(a.activityData.minutes, b, ZoneId.systemDefault())
     }
 
+    val tracker = remember { FoodDb.get(ctx).tracker() }
+    val recentWorkouts by remember(today) { tracker.workouts(today - 6, today) }.collectAsState(emptyList())
+    val recentMoods by remember(today) { tracker.moods(today - 6, today) }.collectAsState(emptyList())
+    val sv = java.util.Locale.getDefault().language == "sv"
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth().glow(Cyan)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (sv) "Senaste 7 dagarna" else "Last 7 days", style = MaterialTheme.typography.titleSmall)
+                    val moodAvg = if (recentMoods.isNotEmpty()) String.format(java.util.Locale.US, "%.1f/5", recentMoods.map { it.mood }.average()) else "—"
+                    val stressAvg = if (recentMoods.isNotEmpty()) String.format(java.util.Locale.US, "%.1f/5", recentMoods.map { it.stress }.average()) else "—"
+                    Text(
+                        if (sv) "Träningspass: ${recentWorkouts.size} (${recentWorkouts.sumOf { it.kcal }} kcal) · Humör: $moodAvg · Stress: $stressAvg"
+                        else "Workouts: ${recentWorkouts.size} (${recentWorkouts.sumOf { it.kcal }} kcal) · Mood: $moodAvg · Stress: $stressAvg",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    androidx.compose.material3.TextButton(onClick = { a.openSettings(SettingsPage.DATA) }) {
+                        Text(if (sv) "Exportera läkarrapport (PDF / CSV)" else "Export doctor summary (PDF / CSV)")
+                    }
+                }
+            }
+        }
         item { WeightSection(a, weights, ::targetOn, burned) }
         item {
             // A 7-day average is fairer than one day: weight follows the week, not yesterday's dinner.

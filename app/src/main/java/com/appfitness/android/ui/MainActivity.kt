@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                     when (MainTab.entries[page]) {
                         MainTab.TODAY -> TodayScreen(this@MainActivity)
-                        MainTab.FOOD -> TodayScreen(this@MainActivity)
+                        MainTab.FOOD -> FoodScreen(this@MainActivity)
                         MainTab.WORKOUTS -> WorkoutsScreen(this@MainActivity)
                         MainTab.PROGRESS -> DiaryScreen(this@MainActivity)
                         MainTab.SETTINGS -> SettingsScreen(this@MainActivity)
