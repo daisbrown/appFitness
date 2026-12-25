@@ -1,0 +1,8 @@
+_refs/
+.DS_Store
+*.jks
+*.keystore
+local.properties
+build/
+.gradle/
+.env
