@@ -484,6 +484,7 @@ class MainActivity : ComponentActivity() {
         // Room re-emits on every write to the table, the count is only the cheapest query.
         lifecycleScope.launch {
             combine(dao.entryCount(), dao.weights()) { _, _ -> }.debounce(HC_EXPORT_DELAY_MS).collect {
+                com.appfitness.android.widget.AppFitnessWidgetProvider.refreshAll(this@MainActivity)
                 if (prefs.hcExport) HealthConnectExport.request(this@MainActivity)
             }
         }

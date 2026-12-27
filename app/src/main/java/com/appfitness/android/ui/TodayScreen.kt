@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -584,6 +585,22 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
     val appStyle = LocalAppThemeStyle.current
     val goalReached = totalMl >= goalMl && goalMl > 0
     val haptic = LocalHapticFeedback.current
+    var customMl by remember { mutableStateOf(a.prefs.customWaterMl) }
+    var bottleDialog by remember { mutableStateOf(false) }
+
+    fun addDrink(ml: Int) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val crossing = totalMl < goalMl && totalMl + ml >= goalMl
+        scope.launch {
+            tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = ml))
+            com.appfitness.android.widget.AppFitnessWidgetProvider.refreshAll(ctx)
+        }
+        if (crossing) {
+            a.playMeow()
+            android.widget.Toast.makeText(ctx, if (sv) "🎉 Vattenmålet nått!" else "🎉 Daily water goal reached!", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Card(Modifier.fillMaxWidth().glow(appStyle.glowSecondary, secondary = appStyle.glowPrimary)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -604,32 +621,78 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
                 color = if (goalReached) CalColors.Carbs else appStyle.glowSecondary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val crossing = totalMl < goalMl && totalMl + 250 >= goalMl
-                    scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 250)) }
-                    if (crossing) {
-                        a.playMeow()
-                        android.widget.Toast.makeText(ctx, if (sv) "🎉 Vattenmålet nått!" else "🎉 Daily water goal reached!", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("+250 ml") }
-                OutlinedButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val crossing = totalMl < goalMl && totalMl + 500 >= goalMl
-                    scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 500)) }
-                    if (crossing) {
-                        a.playMeow()
-                        android.widget.Toast.makeText(ctx, if (sv) "🎉 Vattenmålet nått!" else "🎉 Daily water goal reached!", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("+500 ml") }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { addDrink(250) }) { Text("+250", maxLines = 1) }
+                OutlinedButton(onClick = { addDrink(500) }) { Text("+500", maxLines = 1) }
+                if (customMl > 0) {
+                    OutlinedButton(onClick = { addDrink(customMl) }) { Text("+$customMl", maxLines = 1) }
+                }
+                TextButton(onClick = { bottleDialog = true }) {
+                    Text(if (customMl > 0) "🍼" else (if (sv) "+ Flaska" else "+ Bottle"), maxLines = 1)
+                }
                 if (logs.isNotEmpty()) {
                     TextButton(onClick = {
-                        scope.launch { tracker.deleteWater(logs.last()) }
-                    }) { Text(if (sv) "Ångra" else "Undo") }
+                        scope.launch {
+                            tracker.deleteWater(logs.last())
+                            com.appfitness.android.widget.AppFitnessWidgetProvider.refreshAll(ctx)
+                        }
+                    }) { Text(if (sv) "Ångra" else "Undo", maxLines = 1) }
                 }
             }
         }
+    }
+
+    if (bottleDialog) {
+        var input by remember { mutableStateOf(if (customMl > 0) customMl.toString() else "750") }
+        AlertDialog(
+            onDismissRequest = { bottleDialog = false },
+            title = { Text(if (sv) "Din vattenflaska (ml)" else "Your water bottle (ml)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(330, 600, 750, 1000).forEach { sz ->
+                            FilterChip(
+                                selected = input == sz.toString(),
+                                onClick = { input = sz.toString() },
+                                label = { Text("$sz", maxLines = 1) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text("ml") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val v = input.toIntOrNull()?.coerceIn(50, 3000) ?: 0
+                    customMl = v
+                    a.prefs.customWaterMl = v
+                    bottleDialog = false
+                }) { Text(if (sv) "Spara" else "Save") }
+            },
+            dismissButton = {
+                Row {
+                    if (customMl > 0) {
+                        TextButton(onClick = {
+                            customMl = 0
+                            a.prefs.customWaterMl = 0
+                            bottleDialog = false
+                        }) { Text(if (sv) "Ta bort" else "Remove") }
+                    }
+                    TextButton(onClick = { bottleDialog = false }) { Text(if (sv) "Avbryt" else "Cancel") }
+                }
+            },
+        )
     }
 }
 
@@ -652,13 +715,21 @@ private fun MoodCard(a: MainActivity) {
                 if (cur != null) Text("${cur.mood}/5 · ${cur.stress}/5", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
             Text(if (sv) "Humör" else "Mood", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 (1..5).forEach { n ->
                     FilterChip(selected = mood == n, onClick = { mood = n }, label = { Text("$n") })
                 }
             }
             Text(if (sv) "Stress" else "Stress", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 (1..5).forEach { n ->
                     FilterChip(selected = stress == n, onClick = { stress = n }, label = { Text("$n") })
                 }

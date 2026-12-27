@@ -499,6 +499,15 @@ private fun ItemEditor(item: ReviewItem, guess: (ReviewItem) -> CookedValue?, re
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.more))
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0.5 to "½×", 1.5 to "1.5×", 2.0 to "2×").forEach { (mult, label) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { setGrams(item.draft.grams * mult) },
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
             Text(
                 stringResource(R.string.item_line, t.kcal.kcalText(), t.protein.roundToInt(), t.fat.roundToInt(), t.carbs.roundToInt()),
                 style = MaterialTheme.typography.titleSmall,

@@ -113,6 +113,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("water_goal_ml", 0)
         set(v) = sp.edit().putInt("water_goal_ml", v).apply()
 
+    /** Optional user custom water bottle/cup size in ml; 0 = none. */
+    var customWaterMl: Int
+        get() = sp.getInt("custom_water_ml", 0)
+        set(v) = sp.edit().putInt("custom_water_ml", v).apply()
+
     /** Daily total sugar soft target in g (EU reference intake 90 g). */
     var sugarGoalG: Int
         get() = sp.getInt("sugar_goal_g", 90)

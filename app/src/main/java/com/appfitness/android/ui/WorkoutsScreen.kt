@@ -194,8 +194,11 @@ fun WorkoutsScreen(a: MainActivity) {
     val machineMap = remember(userMachines) { userMachines.associateBy { it.exerciseId } }
     val todayLogs by remember(a.day) { tracker.workouts(a.day, a.day) }.collectAsState(emptyList())
     val weekLogs by remember(a.day) { tracker.workouts(a.day - 6, a.day) }.collectAsState(emptyList())
-    val recentLogs by remember(a.day) { tracker.workouts(a.day - 90, a.day) }.collectAsState(emptyList())
-    val lastByExercise = remember(recentLogs) { recentLogs.groupBy { it.exerciseId }.mapValues { (_, v) -> v.maxByOrNull { it.ts } } }
+    val allLogs by remember { tracker.workouts(0L, Long.MAX_VALUE) }.collectAsState(emptyList())
+    val lastByExercise = remember(allLogs) { allLogs.groupBy { it.exerciseId }.mapValues { (_, v) -> v.maxByOrNull { it.ts } } }
+    val prByExercise = remember(allLogs) {
+        allLogs.groupBy { it.exerciseId }.mapValues { (_, v) -> v.mapNotNull { it.loadKg }.maxOrNull() }
+    }
     val lastWeight by remember { db.dao().lastWeight() }.collectAsState(null)
 
     var query by remember { mutableStateOf("") }
@@ -316,6 +319,7 @@ fun WorkoutsScreen(a: MainActivity) {
 
         items(filtered, key = { it.id }, contentType = { "machine" }) { m ->
             val pinned = machineMap[m.id]?.bookmarked == true
+            val prKg = prByExercise[m.id]
             val appStyle = LocalAppThemeStyle.current
             Card(
                 modifier = Modifier
@@ -345,6 +349,15 @@ fun WorkoutsScreen(a: MainActivity) {
                             Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         }
                     }
+                    if (prKg != null && prKg > 0.0) {
+                        val disp = if (useUs) prKg * 2.20462 else prKg
+                        Text(
+                            String.format(Locale.US, "🏆 PR %.0f %s", disp, if (useUs) "lb" else "kg"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CalColors.Star,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -353,10 +366,12 @@ fun WorkoutsScreen(a: MainActivity) {
     selected?.let { m ->
         val um = machineMap[m.id]
         val existing = editingLog
+        val prevPrKg = prByExercise[m.id]
         MachineDetailDialog(
             machine = m,
             existing = existing,
             lastLog = if (existing == null) lastByExercise[m.id] else null,
+            prKg = prevPrKg,
             sv = sv,
             useUs = useUs,
             bookmarked = um?.bookmarked == true,
@@ -368,6 +383,8 @@ fun WorkoutsScreen(a: MainActivity) {
                 }
             },
             onLog = { log ->
+                val newLoad = log.loadKg
+                val beatPr = newLoad != null && newLoad > 0.0 && prevPrKg != null && newLoad > prevPrKg + 0.01
                 scope.launch {
                     if (existing != null) {
                         tracker.updateWorkout(log.copy(id = existing.id, day = existing.day, ts = existing.ts))
@@ -377,6 +394,14 @@ fun WorkoutsScreen(a: MainActivity) {
                     tracker.putMachine(UserMachine(m.id, um?.bookmarked == true, um?.note, System.currentTimeMillis()))
                     editingLog = null
                     selected = null
+                }
+                if (beatPr) {
+                    a.playMeow()
+                    val disp = if (useUs) newLoad!! * 2.20462 else newLoad!!
+                    val unit = if (useUs) "lb" else "kg"
+                    val msg = if (sv) String.format(Locale.US, "🏆 Nytt personbästa: %.1f %s!", disp, unit)
+                    else String.format(Locale.US, "🏆 New Personal Record: %.1f %s!", disp, unit)
+                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
                 }
             },
             onDismiss = {
@@ -551,6 +576,7 @@ private fun MachineDetailDialog(
     machine: MachineItem,
     existing: WorkoutLog? = null,
     lastLog: WorkoutLog? = null,
+    prKg: Double? = null,
     sv: Boolean,
     useUs: Boolean,
     bookmarked: Boolean,
@@ -679,6 +705,14 @@ private fun MachineDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (sv) "▶ Se video på YouTube" else "▶ Watch video guide on YouTube", maxLines = 1)
+                }
+                if (prKg != null && prKg > 0.0) {
+                    val disp = if (useUs) prKg * 2.20462 else prKg
+                    Text(
+                        String.format(Locale.US, if (sv) "🏆 Personbästa: %.1f %s" else "🏆 Personal Record: %.1f %s", disp, if (useUs) "lb" else "kg"),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CalColors.Star,
+                    )
                 }
                 if (lastLog != null) {
                     val lastSummary = buildList {

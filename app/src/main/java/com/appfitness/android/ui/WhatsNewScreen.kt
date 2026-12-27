@@ -80,6 +80,21 @@ object WhatsNewData {
             datesSv = "25 dec 2026",
             releases = listOf(
                 ReleaseBlock(
+                    version = "2026.12.27 · v1.2.1",
+                    level = "Minor",
+                    notes = listOf(
+                        ReleaseNote(
+                            titleEn = "Gym PR Trophies, Custom Bottle, Portion Multipliers & Home Widget",
+                            titleSv = "Personbästa-pokal, egen flaska, portionsknappar & hemskärmswidget",
+                            lineEn = "Beat your heaviest weight on any machine for a 🏆 PR celebration & meow, set your own water bottle size, scale food portions with ½× / 1.5× / 2× in one tap, and drop the new appFitness widget onto your Pixel home screen with a 1-tap +250 ml button.",
+                            lineSv = "Slå ditt tyngsta lyft på en maskin för 🏆 personbästa & jam, ställ in din egen vattenflaska, skala matportioner med ½× / 1.5× / 2× med ett tryck och lägg till appFitness-widgeten på hemskärmen med +250 ml-knapp.",
+                            whereEn = "Workouts · Today · Food Review · Pixel Widgets",
+                            whereSv = "Träning · Idag · Matgranskning · Pixel-widgetar",
+                            major = true,
+                        ),
+                    ),
+                ),
+                ReleaseBlock(
                     version = "2026.12.27 · v1.2.0",
                     level = "Major",
                     notes = listOf(

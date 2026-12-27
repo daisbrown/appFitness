@@ -73,5 +73,18 @@
         <receiver
             android:name=".data.WaterAddReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.AppFitnessWidgetProvider"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.appfitness.android.widget.ADD_WATER_250" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/app_widget_info" />
+        </receiver>
     </application>
 </manifest>
