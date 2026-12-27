@@ -251,7 +251,9 @@ class MainActivity : ComponentActivity() {
     var marvinCatQuotes by mutableStateOf(true)
     var marvinQuotesVersion by mutableIntStateOf(0)
     var restTimerMeow by mutableStateOf(true)
+    var catSoundsButton by mutableStateOf(true)
     var showWhatsNew by mutableStateOf(false)
+    var showCatChoir by mutableStateOf(false)
     var catStormBurst by mutableIntStateOf(0)
     var languageChosen by mutableStateOf(false)
     var showSplash by mutableStateOf(true)
@@ -439,6 +441,7 @@ class MainActivity : ComponentActivity() {
         whatsNewSeenVersion = prefs.whatsNewSeenVersion
         marvinCatQuotes = prefs.marvinCatQuotes
         restTimerMeow = prefs.restTimerMeow
+        catSoundsButton = prefs.catSoundsButton
         meowPlayer = MeowPlayer(this)
         languageChosen = prefs.languageChosen
         showSplash = bangchotSplash && savedInstanceState == null
@@ -579,6 +582,10 @@ class MainActivity : ComponentActivity() {
         }
         if (showWhatsNew) {
             WhatsNewOverlay(a = this@MainActivity, onClose = { showWhatsNew = false })
+            return
+        }
+        if (showCatChoir) {
+            CatChoirOverlay(onClose = { showCatChoir = false })
             return
         }
         ShakeDetectorEffect(enabled = shakeCats) {

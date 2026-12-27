@@ -193,6 +193,9 @@ fun WorkoutsScreen(a: MainActivity) {
     val userMachines by tracker.machines().collectAsState(emptyList())
     val machineMap = remember(userMachines) { userMachines.associateBy { it.exerciseId } }
     val todayLogs by remember(a.day) { tracker.workouts(a.day, a.day) }.collectAsState(emptyList())
+    val weekLogs by remember(a.day) { tracker.workouts(a.day - 6, a.day) }.collectAsState(emptyList())
+    val recentLogs by remember(a.day) { tracker.workouts(a.day - 90, a.day) }.collectAsState(emptyList())
+    val lastByExercise = remember(recentLogs) { recentLogs.groupBy { it.exerciseId }.mapValues { (_, v) -> v.maxByOrNull { it.ts } } }
     val lastWeight by remember { db.dao().lastWeight() }.collectAsState(null)
 
     var query by remember { mutableStateOf("") }
@@ -220,7 +223,17 @@ fun WorkoutsScreen(a: MainActivity) {
         item(span = { GridItemSpan(2) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (sv) "Träning & Maskiner" else "Workouts & Machines", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (sv) "Träning & Maskiner" else "Workouts & Machines", style = MaterialTheme.typography.titleLarge)
+                        if (weekLogs.isNotEmpty()) {
+                            Text(
+                                if (sv) "Senaste 7 d: ${weekLogs.size} pass · ${weekLogs.sumOf { it.kcal }} kcal"
+                                else "Last 7 days: ${weekLogs.size} logs · ${weekLogs.sumOf { it.kcal }} kcal",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                     OutlinedButton(onClick = { showAddMachine = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -343,6 +356,7 @@ fun WorkoutsScreen(a: MainActivity) {
         MachineDetailDialog(
             machine = m,
             existing = existing,
+            lastLog = if (existing == null) lastByExercise[m.id] else null,
             sv = sv,
             useUs = useUs,
             bookmarked = um?.bookmarked == true,
@@ -536,6 +550,7 @@ private fun AddCustomMachineDialog(
 private fun MachineDetailDialog(
     machine: MachineItem,
     existing: WorkoutLog? = null,
+    lastLog: WorkoutLog? = null,
     sv: Boolean,
     useUs: Boolean,
     bookmarked: Boolean,
@@ -664,6 +679,40 @@ private fun MachineDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (sv) "▶ Se video på YouTube" else "▶ Watch video guide on YouTube", maxLines = 1)
+                }
+                if (lastLog != null) {
+                    val lastSummary = buildList {
+                        add("${lastLog.durationMin}m")
+                        if (lastLog.sets != null && lastLog.reps != null) add("${lastLog.sets}×${lastLog.reps}")
+                        lastLog.loadKg?.let { kg ->
+                            val v = if (useUs) kg * 2.20462 else kg
+                            add(String.format(Locale.US, "%.0f %s", v, if (useUs) "lb" else "kg"))
+                        }
+                    }.joinToString(" · ")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (sv) "Senast: $lastSummary" else "Last time: $lastSummary",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            minutesStr = lastLog.durationMin.toString()
+                            lastLog.sets?.let { setsStr = it.toString() }
+                            lastLog.reps?.let { repsStr = it.toString() }
+                            lastLog.loadKg?.let { kg ->
+                                val v = if (useUs) kg * 2.20462 else kg
+                                loadStr = String.format(Locale.US, "%.1f", v)
+                            }
+                            lastLog.speedKmh?.let { kmh ->
+                                val v = if (useUs) kmh / 1.60934 else kmh
+                                speedStr = String.format(Locale.US, "%.1f", v)
+                            }
+                            lastLog.inclinePct?.let { inclineStr = String.format(Locale.US, "%.1f", it) }
+                        }) {
+                            Text(if (sv) "Fyll i" else "Fill last", maxLines = 1)
+                        }
+                    }
                 }
                 OutlinedTextField(
                     value = minutesStr,

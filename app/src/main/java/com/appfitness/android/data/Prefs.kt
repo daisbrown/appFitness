@@ -216,6 +216,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("rest_timer_meow", true)
         set(v) = sp.edit().putBoolean("rest_timer_meow", v).apply()
 
+    /** Show the Cat Choir & Meow Sounds button on Today (on by default). */
+    var catSoundsButton: Boolean
+        get() = sp.getBoolean("cat_sounds_button", true)
+        set(v) = sp.edit().putBoolean("cat_sounds_button", v).apply()
+
     /** Epoch millis of the last automatic app update check. */
     var lastUpdateCheckMs: Long
         get() = sp.getLong("last_update_check_ms", 0L)

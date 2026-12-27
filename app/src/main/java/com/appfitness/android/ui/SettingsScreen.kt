@@ -1315,6 +1315,29 @@ private fun ThemeSettings(a: MainActivity) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(if (sv) "Kattkör & Mjau-knapp" else "Cat Choir & Sounds button", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (sv) "Visa 🐱🎵 på Idag (julsånger & svenska låtar i mjau)" else "Show 🐱🎵 on Today (Christmas & Swedish meow songs)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = a.catSoundsButton,
+                onCheckedChange = {
+                    a.catSoundsButton = it
+                    a.prefs.catSoundsButton = it
+                },
+            )
+        }
+        OutlinedButton(
+            onClick = { a.showCatChoir = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (sv) "🐱🎵 Öppna Kattkör & Mjau" else "🐱🎵 Open Cat Choir & Meows")
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(if (sv) "Musik i 'Nytt'-eftertexter" else "What's New credits music", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     if (a.whatsNewSongUri != null) (if (sv) "Egen vald låt" else "Custom song selected")

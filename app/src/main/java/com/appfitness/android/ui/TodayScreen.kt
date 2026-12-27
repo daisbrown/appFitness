@@ -63,7 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.appfitness.android.R
 import com.appfitness.android.ai.Photo
 import com.appfitness.android.data.Entry
@@ -97,8 +99,10 @@ fun TodayScreen(a: MainActivity) {
     val ctx = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val dao = remember { FoodDb.get(ctx).dao() }
+    val tracker = remember { FoodDb.get(ctx).tracker() }
     val sv = java.util.Locale.getDefault().language == "sv"
     val entries by remember(a.day) { dao.entries(a.day) }.collectAsState(emptyList())
+    val todayWorkouts by remember(a.day) { tracker.workouts(a.day, a.day) }.collectAsState(emptyList())
     val yesterdayEntries by remember(a.day) { dao.entries(a.day - 1) }.collectAsState(emptyList())
     val dishPhotos by remember { dao.dishPhotos() }.collectAsState(emptyList())
     val photoMap = remember(dishPhotos) { dishPhotos.associate { it.id to it.jpeg } }
@@ -136,6 +140,23 @@ fun TodayScreen(a: MainActivity) {
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DayHeader(a, streak = streak)
+        val hour = remember { java.time.LocalTime.now().hour }
+        val greeting = when {
+            hour < 11 -> if (sv) "God morgon" else "Good morning"
+            hour < 17 -> if (sv) "God eftermiddag" else "Good afternoon"
+            else -> if (sv) "God kväll" else "Good evening"
+        }
+        val burnedToday = todayWorkouts.sumOf { it.kcal }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(greeting, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            if (burnedToday > 0) {
+                Text(
+                    if (sv) "💪 Träning: -$burnedToday kcal" else "💪 Workouts: -$burnedToday kcal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
         if (a.marvinCatQuotes) {
             val quote = remember(a.marvinQuotesVersion, sv) { MarvinCatQuotes.currentQuote(ctx, sv) }
             MarvinCatQuoteCard(quote = quote, onMeow = { a.playMeow() })
@@ -282,6 +303,17 @@ private fun DayHeader(a: MainActivity, streak: Int = 0) {
         IconButton(onClick = { a.day++ }, enabled = a.day < today, modifier = Modifier.size(36.dp)) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.day_next))
         }
+        if (a.catSoundsButton) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { a.showCatChoir = true }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+            ) {
+                Text("🐱🎵", style = MaterialTheme.typography.labelSmall)
+            }
+        }
         // What's new button with unread dot (matching WHATS-NEW-CLONE-SPEC.md)
         Box(
             Modifier
@@ -298,6 +330,7 @@ private fun DayHeader(a: MainActivity, streak: Int = 0) {
             }
         }
         val curStyle = LocalAppThemeStyle.current
+        val haptic = LocalHapticFeedback.current
         Box(
             Modifier
                 .size(26.dp)
@@ -305,6 +338,7 @@ private fun DayHeader(a: MainActivity, streak: Int = 0) {
                 .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(curStyle.glowSecondary, curStyle.glowPrimary)))
                 .glow(curStyle.glowPrimary, radius = 14.dp, secondary = curStyle.glowSecondary)
                 .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val next = a.themeStyle.next()
                     a.themeStyle = next
                     a.prefs.themeStyle = next.key
@@ -549,6 +583,7 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
     val sv = java.util.Locale.getDefault().language == "sv"
     val appStyle = LocalAppThemeStyle.current
     val goalReached = totalMl >= goalMl && goalMl > 0
+    val haptic = LocalHapticFeedback.current
     Card(Modifier.fillMaxWidth().glow(appStyle.glowSecondary, secondary = appStyle.glowPrimary)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -571,6 +606,7 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val crossing = totalMl < goalMl && totalMl + 250 >= goalMl
                     scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 250)) }
                     if (crossing) {
@@ -579,6 +615,7 @@ private fun WaterCard(a: MainActivity, weightKg: Double?) {
                     }
                 }) { Text("+250 ml") }
                 OutlinedButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val crossing = totalMl < goalMl && totalMl + 500 >= goalMl
                     scope.launch { tracker.addWater(com.appfitness.android.data.WaterLog(ts = System.currentTimeMillis(), day = a.day, ml = 500)) }
                     if (crossing) {

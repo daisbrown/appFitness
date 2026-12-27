@@ -80,6 +80,30 @@ object WhatsNewData {
             datesSv = "25 dec 2026",
             releases = listOf(
                 ReleaseBlock(
+                    version = "2026.12.27 · v1.2.0",
+                    level = "Major",
+                    notes = listOf(
+                        ReleaseNote(
+                            titleEn = "Cat Choir: 11 Christmas & Swedish Songs in Meows",
+                            titleSv = "Kattkör: 11 julsånger & svenska låtar i mjau",
+                            lineEn = "Eleven beloved Christmas & Swedish classics (Jingle Bells, Stilla Natt, Nu tändas tusen juleljus, Hej tomtegubbar, Små grodorna, Sankta Lucia, Ja må hon leva, Blinka lilla stjärna, Bä bä vita lamm & more) sung live by 5 cat voices + Zoomies speed mode, Surprise song, tappable singing cats, and a 6-button Meow Soundboard. My audio processors weep.",
+                            lineSv = "Elva älskade julsånger och svenska klassiker (Bjällerklang, Stilla Natt, Nu tändas tusen juleljus, Hej tomtegubbar, Små grodorna, Sankta Lucia, Ja må hon leva, Blinka lilla stjärna, Bä bä vita lamm m.fl.) sjungna live av 5 kattröster + Zoomies-tempo, slumpa låt, klickbara katter och 6 mjau-knappar. Mina ljudkretsar gråter.",
+                            whereEn = "Today > 🐱🎵 · Settings > Theme",
+                            whereSv = "Idag > 🐱🎵 · Inställningar > Tema",
+                            major = true,
+                        ),
+                        ReleaseNote(
+                            titleEn = "Gym 'Last Time' Auto-Fill, Weekly Stats & Haptics",
+                            titleSv = "Fyll i senaste pass, veckostatistik & haptik",
+                            lineEn = "Every gym machine now remembers your last weight, sets, and reps with a 1-tap 'Fill last' button, Workouts shows your 7-day summary, Today greets you with your burned workout kcal, and Pixel haptics make every tap feel crisp.",
+                            lineSv = "Varje gymmaskin minns nu din senaste vikt, sets och reps med ett tryck ('Fyll i'), Träning visar dina senaste 7 dagar, Idag visar dagens tränings-kcal och Pixel-haptik gör varje tryck skönt.",
+                            whereEn = "Workouts · Today",
+                            whereSv = "Träning · Idag",
+                            major = false,
+                        ),
+                    ),
+                ),
+                ReleaseBlock(
                     version = "2026.12.25 · v1.1.2",
                     level = "Minor",
                     notes = listOf(
